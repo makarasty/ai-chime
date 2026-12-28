@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>AI Chime</title>
+<link rel="stylesheet" href="popup.css">
+<form>
+  <fieldset>
+    <legend>Когда ИИ закончил отвечать</legend>
+    <label><input type="radio" name="action" value="sound"> Сыграть звук</label>
+    <label><input type="radio" name="action" value="speak"> Прочитать ответ вслух</label>
+    <p id="speak-note">Нажимает кнопку озвучки самого сайта. Где её нет, играет звук.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Звук</legend>
+    <label><input type="radio" name="sound" value="bell"> Колокольчик</label>
+    <label><input type="radio" name="sound" value="marimba"> Маримба</label>
+    <label><input type="radio" name="sound" value="soft"> Мягкий аккорд</label>
+    <label><input type="radio" name="sound" value="file"> <span id="file-name">Свой файл</span></label>
+    <input type="file" id="file" accept="audio/*" aria-label="Свой звуковой файл">
+    <p id="error" role="alert"></p>
+    <label class="row">Громкость <input type="range" name="volume" min="0.05" max="1" step="0.05"></label>
+    <button type="button" id="listen">Послушать</button>
+  </fieldset>
+</form>
+<script src="settings.js"></script>
+<script src="sounds.js"></script>
+<script src="popup.js"></script>
+</html>
