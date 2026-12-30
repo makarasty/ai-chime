@@ -83,9 +83,9 @@ An answer that broke off with an error rings like a finished one. If a site hide
 
 </details>
 
-## Privacy
+## Is it safe?
 
-The extension looks for two things on the five sites: the button that stops an answer and the button that reads it aloud. To tell a new answer from an older one it compares their text inside the page while the chat is open; that text is never saved or sent anywhere. Your settings and your sound file stay in the browser's local storage.
+It runs only on the five sites, and your chats are not saved or sent anywhere: there is no server to send them to. It looks for the button that stops an answer and the button that reads it aloud. To tell a new answer from an older one it compares their text inside the open page. Your settings and your sound file stay on your computer. More in [PRIVACY.md](PRIVACY.md).
 
 | Permission | Why |
 | --- | --- |
@@ -120,6 +120,8 @@ The tests need `CHROMIUM_PATH`, a Chromium that still accepts `--load-extension`
 | `src/offscreen` | The hidden page that plays the sound. |
 | `src/popup` | The settings. |
 | `src/shared` | The sites, the sounds, the settings, the messages between the parts. |
+
+AI Chime is not made by or connected with OpenAI, Anthropic, Google, xAI or DeepSeek.
 
 ## License
 

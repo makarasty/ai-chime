@@ -18,6 +18,11 @@
   .hang { position: absolute; }
   h1 { margin: 0; font-size: 108px; line-height: 116px; font-weight: 900; }
   #social { width: 1280px; height: 640px; }
+  .store { position: relative; width: 1280px; height: 800px; overflow: hidden; background: #0d4a50; }
+  .store h2 { position: absolute; left: 84px; top: 64px; margin: 0; font-size: 60px; line-height: 72px; font-weight: 900; }
+  .store #hero { position: absolute; left: 48px; top: 200px; transform: scale(1.413); transform-origin: 0 0; }
+  .store img { position: absolute; top: 244px; height: 500px; border-radius: 14px; }
+  #tile { position: relative; width: 440px; height: 280px; background: #0d4a50; }
   #social h1 { position: absolute; left: 84px; top: 172px; }
   #social p { position: absolute; left: 90px; top: 312px; width: 600px; margin: 0; font-size: 42px; line-height: 58px; }
   #social small { position: absolute; left: 90px; bottom: 76px; font-size: 27px; color: #ffcf5c; }
@@ -42,9 +47,9 @@ const waves = (since, x, y, size) => [0, 1, 2].map((i) => {
 }).join('');
 
 const scenes = {
-  icon({ size }) { // the smallest ones are cropped closer, 11 units to a pixel at 16, so that the eyes fall on whole pixels
+  icon({ size }) { // the biggest has the empty edge the Chrome Web Store asks for; the smallest ones are cropped closer, 11 units to a pixel at 16, so that the eyes fall on whole pixels
     const small = size <= 32;
-    return `<svg width="${size}" height="${size}" viewBox="${small ? '12 12 176 176' : '-2 0 204 204'}">${bell({ tilt: small ? 0 : 10, tongue: small ? 0 : 12, big: small })}</svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="${small ? '12 12 176 176' : size === 128 ? '-14 -14 228 228' : '-2 0 204 204'}">${bell({ tilt: small ? 0 : 10, tongue: small ? 0 : 12, big: small })}</svg>`;
   },
   hero({ t }) {
     const letters = ANSWER.join('').length;
@@ -69,6 +74,17 @@ const scenes = {
   social() {
     return `<div id="social"><h1>AI Chime</h1><p>Rings when the AI has finished its answer</p><small>ChatGPT, Claude, Gemini, Grok, DeepSeek</small>
       <svg class="hang" style="left:742px;top:98px" width="440" height="440" viewBox="0 0 220 220">${waves(0.9, 112, 112, 136)}<g transform="translate(10 12)">${bell({ tilt: 12, tongue: -16 })}</g></svg></div>`;
+  },
+  // For the Chrome Web Store.
+  storeRing() {
+    return `<div class="store"><h2>Do something else.<br>The bell tells you when it is done.</h2>${scenes.hero({ t: 4.75 })}</div>`;
+  },
+  storeSounds({ light, dark }) {
+    return `<div class="store"><h2>Eight sounds, or your own.<br>A click plays each one.</h2><img src="${light}" style="left:84px"><img src="${dark}" style="left:456px">
+      <svg class="hang" style="left:860px;top:310px" width="350" height="350" viewBox="0 0 220 220">${waves(0.9, 110, 112, 124)}<g transform="translate(10 12)">${bell({ tilt: 8, tongue: -14 })}</g></svg></div>`;
+  },
+  tile() {
+    return `<div id="tile"><svg class="hang" style="left:105px;top:25px" width="230" height="230" viewBox="0 0 220 220">${waves(0.9, 110, 112, 136)}<g transform="translate(10 12)">${bell({ tilt: 10, tongue: -16 })}</g></svg></div>`;
   },
 };
 const draw = (name, options = {}) => { document.body.innerHTML = scenes[name](options); };

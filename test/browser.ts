@@ -10,6 +10,8 @@ export const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+const ANSWER_MS = 15_000; // a test that hangs says where
+
 type Params = Record<string, unknown>;
 interface Target {
   targetId: string;
@@ -113,7 +115,11 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
   function send<T = unknown>(method: string, params: Params = {}, sessionId?: string): Promise<T> {
     return new Promise((resolve, reject) => {
       lastId += 1;
+      const late = setTimeout(() => {
+        reject(new Error(`${method} ${JSON.stringify(params).slice(0, 200)}: no answer`));
+      }, ANSWER_MS);
       waiting.set(lastId, ({ result, error }) => {
+        clearTimeout(late);
         if (error) reject(new Error(`${method}: ${error.message}`));
         else resolve(result as T);
       });
@@ -195,7 +201,11 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
     // On a busy machine the tab's own blank page can still be on its way, and coming, it cancels ours.
     while (went.errorText === 'net::ERR_ABORTED') went = await go(tab, url);
     if (went.errorText !== undefined) throw new Error(`${url}: ${went.errorText}`);
-    while (!loads.has(went.loaderId)) await sleep(20);
+    const until = Date.now() + ANSWER_MS;
+    while (!loads.has(went.loaderId)) {
+      if (Date.now() > until) throw new Error(`${url} did not load`);
+      await sleep(20);
+    }
     await sleep(200); // the content script starts right after
     return tab;
   }

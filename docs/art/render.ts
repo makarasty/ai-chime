@@ -84,7 +84,7 @@ const HAND = `{
   hand.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 2v17l4.5-4 3 7 3.2-1.4-3-6.8H18z" fill="#14232b" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 } 0`;
 
-async function filmPopup(): Promise<void> {
+async function openPopup(): Promise<Tab> {
   const popup = await browser.open(`chrome-extension://${browser.id}/popup/index.html`, async (tab) => {
     await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: OWN_CLOCK });
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
@@ -92,6 +92,36 @@ async function filmPopup(): Promise<void> {
   });
   await sleep(500);
   await size(popup, 340, await popup.eval<number>('Math.ceil(document.querySelector("main").offsetHeight)'), 2);
+  return popup;
+}
+
+/** The pictures of the Chrome Web Store page, with the real settings in them. */
+async function drawStore(): Promise<void> {
+  const popup = await openPopup();
+  const looks: string[] = [];
+  for (const value of ['light', 'dark']) {
+    await popup.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    await sleep(300);
+    const { data } = await popup.send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
+    looks.push(`data:image/png;base64,${data}`);
+  }
+  const scene = await browser.open(pathToFileURL(join(import.meta.dirname, 'scene.html')).href);
+  const dir = join(root, 'docs/store');
+  mkdirSync(dir, { recursive: true });
+  await scene.eval('draw("social"); document.fonts.ready.then(() => 0)');
+  await size(scene, 1280, 800, 1);
+  await scene.eval('draw("storeRing")');
+  await shot(scene, join(dir, 'screenshot-1.png'));
+  await scene.eval(`draw('storeSounds', { light: '${looks[0]}', dark: '${looks[1]}' })`);
+  await sleep(300);
+  await shot(scene, join(dir, 'screenshot-2.png'));
+  await size(scene, 440, 280, 1);
+  await scene.eval('draw("tile")');
+  await shot(scene, join(dir, 'tile.png'));
+}
+
+async function filmPopup(): Promise<void> {
+  const popup = await openPopup();
   await popup.eval(HAND);
   const point = (sound: string): Promise<[number, number]> =>
     popup.eval(
@@ -119,6 +149,7 @@ async function filmPopup(): Promise<void> {
 try {
   if (['icons', 'social', 'hero'].some((name) => wanted(name))) await drawScenes();
   if (wanted('popup')) await filmPopup();
+  if (wanted('store')) await drawStore();
 } finally {
   await browser.quit();
   removeProfile(profile);
