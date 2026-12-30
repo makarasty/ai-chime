@@ -77,6 +77,7 @@ Gemini draws the buttons under an answer only once you look at the tab, so in th
 
 It stays silent when
 
+- the browser itself has no sound: click a sound in the settings, and if you hear nothing, look for the browser in the volume mixer of Windows.
 - you are looking at the chat and the third switch is off;
 - you pressed Stop, or Escape right before the end;
 - you opened another conversation in the same tab before the answer ended;
