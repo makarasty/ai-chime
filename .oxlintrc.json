@@ -1,0 +1,28 @@
+{
+  "plugins": ["typescript", "oxc", "import", "unicorn", "promise"],
+  "categories": { "correctness": "error", "suspicious": "error", "pedantic": "error" },
+  "rules": {
+    // Counters: they say how long a thing is, not that it is wrong.
+    "eslint/max-lines": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/no-inline-comments": "off",
+    // `readonly` on every object parameter.
+    "typescript/prefer-readonly-parameter-types": "off",
+    // The same finding as typescript/require-await.
+    "eslint/require-await": "off",
+    "eslint/eqeqeq": "error",
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "import/no-cycle": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-floating-promises": "error"
+  },
+  "overrides": [
+    // The browser's protocol comes as plain JSON; its few messages used here are typed by hand.
+    { "files": ["test/browser.ts"], "rules": { "typescript/no-unsafe-type-assertion": "off" } }
+  ],
+  "ignorePatterns": ["dist", "tmp", "**/*.js"]
+}

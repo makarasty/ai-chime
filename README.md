@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/128.png" width="96" alt="">
+<img src="public/icons/128.png" width="96" alt="">
 
 # AI Chime
 
@@ -18,13 +18,13 @@ A small browser extension. Ask, switch to another tab or walk away with your hea
 - **Eight sounds**, or a file of your own.
 - **Sound, read aloud or both.** Each has its own switch.
 - **Quiet when it should be:** no ring if you pressed Stop, one ring if several chats finish together.
-- **Nothing leaves your browser.** No account, no server, no analytics, no dependencies.
+- **Nothing leaves your browser.** No account, no server, no analytics, no other people's code inside.
 
 ## Install
 
 Brave, Chrome, Edge or another Chromium browser, version 123 or newer:
 
-1. [Download the zip](https://github.com/makarasty/ai-chime/archive/refs/heads/main.zip) and unpack it into a folder you will keep. The browser loads the extension from there at every start.
+1. [Download ai-chime.zip](https://github.com/makarasty/ai-chime/releases/latest/download/ai-chime.zip) and unpack it into a folder you will keep. The browser loads the extension from there at every start.
 2. Open `chrome://extensions` (`brave://extensions`, `edge://extensions`) and turn on **Developer mode**. Leave it on.
 3. Press **Load unpacked** and choose the folder with `manifest.json`.
 
@@ -96,18 +96,30 @@ The extension looks for two things on the five sites: the button that stops an a
 
 ## How it works
 
-While an answer is being written, every one of these sites shows a stop button. `content.js` watches it; when it is gone, `background.js` waits 1.2 seconds, because it can vanish between two steps of one answer, asks the page again and rings. Chromium freezes hidden tabs once about five others were used later, so the page holds a Web Lock until the answer is done.
+While an answer is being written, every one of these sites shows a stop button. The script in the page watches it; when it is gone, the background script waits 1.2 seconds, because it can vanish between two steps of one answer, asks the page again and rings. Chromium freezes hidden tabs once about five others were used later, so the page holds a Web Lock until the answer is done. The sounds are made with Web Audio as they play, there are no audio files.
 
-Plain JavaScript, no build step: the repository is the extension. The sounds are made in `sounds.js` with Web Audio, there are no audio files.
+**A site stopped ringing?** Its signs are one entry in [`src/shared/sites.ts`](src/shared/sites.ts), and that is usually the only thing to change.
 
-**A site stopped ringing?** Its signs are one entry in [`sites.js`](sites.js), and that is usually the only thing to change.
+## Build it yourself
+
+TypeScript, built with Vite; nothing from npm ends up in the extension. Node 22.18 or newer:
 
 ```
-node test/e2e.mjs         # the real extension on imitated pages of all five sites
-node docs/art/render.mjs  # draws the icons and pictures again, needs ffmpeg
+npm install
+npm run build   # makes dist/, the folder to load in the browser
+npm run check   # types, lint, format
+npm test        # the real extension in a real browser, on imitated pages of all five sites
 ```
 
-Both need Node 22 or newer and `CHROMIUM_PATH`, a Chromium that still accepts `--load-extension` (Chrome itself no longer does). They run headless and muted.
+The tests need `CHROMIUM_PATH`, a Chromium that still accepts `--load-extension`: Chrome for Testing or Chromium, not Google Chrome. They run headless and muted. `npm run pictures` draws the icons and the pictures of this page again and needs ffmpeg.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/content` | Watches the page: `answer-watch.ts` decides when an answer has ended, `read-aloud.ts` presses the button. |
+| `src/background` | Decides whether to ring, to read or to stay silent. |
+| `src/offscreen` | The hidden page that plays the sound. |
+| `src/popup` | The settings. |
+| `src/shared` | The sites, the sounds, the settings, the messages between the parts. |
 
 ## License
 

@@ -1,0 +1,23 @@
+{
+  "description": {
+    "message": "Plays a pleasant sound, or presses the site's own read-aloud button, when an AI chat finishes its answer."
+  },
+  "title": { "message": "When the AI finishes its answer" },
+  "ring": { "message": "Play a sound" },
+  "speak": { "message": "Read the answer aloud" },
+  "speakHint": { "message": "With the site's own button; no button, a sound" },
+  "always": { "message": "Even when I have this chat open" },
+  "sound": { "message": "Sound" },
+  "volume": { "message": "Volume" },
+  "addFile": { "message": "Add your own sound" },
+  "changeFile": { "message": "Choose another file" },
+  "badFile": { "message": "This file did not open as a sound. Use mp3, wav, ogg or m4a." },
+  "kalimba": { "message": "Kalimba" },
+  "marimba": { "message": "Marimba" },
+  "bowl": { "message": "Singing bowl" },
+  "harp": { "message": "Harp" },
+  "vibraphone": { "message": "Vibraphone" },
+  "piano": { "message": "Electric piano" },
+  "bell": { "message": "Little bell" },
+  "soft": { "message": "Soft chord" }
+}

@@ -1,0 +1,5 @@
+# Built by `npm run build`
+dist/
+node_modules/
+# Test browsers, their profiles and other throwaway files
+tmp/
