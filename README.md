@@ -35,10 +35,10 @@ Chromium freezes hidden tabs once about five others were used later, and a froze
 
 | Site | End of an answer | Read aloud |
 | --- | --- | --- |
-| ChatGPT, Gemini | live pages, signed out, tab in front and hidden | imitated page |
+| ChatGPT, Gemini | the extension itself on the live pages, signed out, in a hidden tab | imitated page: signed out neither site offers it |
 | Claude, Grok, DeepSeek | imitated page; the signs were read in the sites' own scripts (all three ask for a login before answering) | imitated page |
 
-Signed-in pages were not checked on any site. On the live pages `sites.js` and `content.js` ran as they are, with the browser's extension API replaced by a stub and no sound. The whole extension ran on the imitated pages:
+Signed-in pages were not checked on any site. Gemini serves two different pages at random; both were checked live. The imitated pages of all five sites:
 
 ```
 node test/e2e.mjs

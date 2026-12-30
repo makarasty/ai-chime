@@ -30,11 +30,12 @@ const SITES = [
   {
     host: 'gemini.google.com',
     chat: /\/(?:app|gem\/[^/]+)\/([^/?]+)/,
-    stop: '.send-button.stop',
-    answer: 'model-response',
+    // Two pages are served at random (seen signed out): the first sign of each pair is the older page's, the second the newer's.
+    stop: '.send-button.stop, [data-test-id="stop-button"]',
+    answer: 'model-response, [data-test-id="model-response"]',
     // The menu item is not seen: the signed-out menu has no read-aloud.
     read: 'button.tts-button, [data-test-id="tts-button"]',
-    more: '[data-test-id="more-menu-button"] button',
+    more: '[data-test-id="more-menu-button"] button, [data-test-id="model-response"] [aria-haspopup="menu"]',
   },
   {
     host: 'grok.com',

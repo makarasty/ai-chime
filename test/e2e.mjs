@@ -44,6 +44,12 @@ const PAGES = {
     answer: (inner) => `<model-response>${inner}</model-response>`,
     read: `<gem-icon-button data-test-id="more-menu-button">${menu(read('role="menuitem" data-test-id="tts-button"'))}</gem-icon-button>`,
   },
+  // The newer of the two pages Gemini serves.
+  'https://gemini.google.com/app/1111111111bbbbbb': {
+    stop: '<button data-test-id="stop-button">s</button>', idle: '',
+    answer: (inner) => `<section data-test-id="model-response">${inner}</section>`,
+    read: menu(read('role="menuitem" data-test-id="tts-button"')),
+  },
   'https://grok.com/c/11111111-aaaa': {
     stop: '<button data-testid="composer-stop">s</button>', idle: '<button data-testid="chat-submit">s</button>',
     answer: (inner) => `<article><div data-testid="response-footer-actions">${inner}</div></article>`,
@@ -55,6 +61,7 @@ const PAGES = {
     read: read('aria-label="Read aloud"'),
   },
 };
+const ALL = Object.keys(PAGES).length;
 
 async function launch() {
   const proc = spawn(exe, ['--headless=new', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
@@ -176,7 +183,7 @@ try {
     await expect([0, 0], 'two gaps in a row are silent, though together they last 1.2 s', async (tab, page) => {
       for (const ms of [40, 1160]) { await show(tab, page.idle); await sleep(ms); await show(tab, page.stop); await sleep(30); }
     });
-    await expect([5, 5], 'the end of an answer is announced once on every site', (tab, page) => show(tab, page.idle));
+    await expect([ALL, ALL], 'the end of an answer is announced once on every site', (tab, page) => show(tab, page.idle));
     await expect([0, 0], 'a stop pressed by the user is silent', async (tab, page) => {
       await show(tab, page.stop);
       await clickOn(tab, '#composer > *');
@@ -191,7 +198,7 @@ try {
       await sleep(300);
       await show(tab, page.idle);
     });
-    await expect([5, 5], 'the end is announced after a move to a conversation that is still being written', async (tab, page) => {
+    await expect([ALL, ALL], 'the end is announced after a move to a conversation that is still being written', async (tab, page) => {
       await show(tab, page.stop);
       await sleep(50);
       await tab.eval(`history.replaceState(0, '', window.first); 0`);
@@ -200,7 +207,7 @@ try {
       await show(tab, page.idle);
     });
 
-    await expect([5, 5], 'the end is announced when the old button goes before the new one comes', async (tab, page) => {
+    await expect([ALL, ALL], 'the end is announced when the old button goes before the new one comes', async (tab, page) => {
       await show(tab, page.stop);
       await sleep(50);
       await tab.eval(`history.replaceState(0, '', location.href.replace(/1{8,}/, '33333333333')); 0`);
@@ -212,7 +219,7 @@ try {
       await sleep(500);
       await show(tab, page.idle);
     });
-    await expect([5, 5], 'Escape before a short gap does not silence the end', async (tab, page) => {
+    await expect([ALL, ALL], 'Escape before a short gap does not silence the end', async (tab, page) => {
       await show(tab, page.stop);
       for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await show(tab, page.idle);
@@ -235,16 +242,16 @@ try {
   if (part === 'reading') {
     await worker.eval(`chrome.storage.local.set({ ring: false, speak: true })`);
     await each((tab, page) => answers(tab, page.answer(`one ${page.read}`)));
-    await expect([5, 5], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
+    await expect([ALL, ALL], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
     await titles('');
-    await expect([5, 5], 'an answer without a read-aloud button rings, and never reads an older one', async (tab, page) => {
+    await expect([ALL, ALL], 'an answer without a read-aloud button rings, and never reads an older one', async (tab, page) => {
       await show(tab, page.stop);
       await answers(tab, page.answer(`one ${page.read}`), page.answer('two'));
       await sleep(100);
       await show(tab, page.idle);
     });
     await titles('');
-    await expect([5, 0], 'read aloud presses the button of the new answer instead of ringing', async (tab, page, url) => {
+    await expect([ALL, 0], 'read aloud presses the button of the new answer instead of ringing', async (tab, page, url) => {
       // One after another, as if the voice of the one before had ended.
       await sleep(Object.keys(PAGES).indexOf(url) * 1500);
       setTimeout(() => worker.eval('spokeAt = -Infinity'), 500);
@@ -258,7 +265,7 @@ try {
     console.log('ok each site pressed it exactly once and the focus stayed in the text box');
 
     await worker.eval('spokeAt = -Infinity');
-    await expect([5, 4], 'of answers that end together one is read aloud, also when it repeats an older one', async (tab, page) => {
+    await expect([ALL, ALL - 1], 'of answers that end together one is read aloud, also when it repeats an older one', async (tab, page) => {
       await show(tab, page.stop);
       await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`), page.answer(`three ${page.read}`));
       await sleep(100);
@@ -266,7 +273,7 @@ try {
     });
 
     await worker.eval('chrome.storage.local.set({ ring: true })');
-    await expect([5, 5], 'with both on, all ring and one is read aloud too', async (tab, page) => {
+    await expect([ALL, ALL], 'with both on, all ring and one is read aloud too', async (tab, page) => {
       await worker.eval('spokeAt = -Infinity');
       await tab.eval(`document.title = ''; 0`);
       await show(tab, page.stop);
@@ -277,17 +284,17 @@ try {
     await sleep(1500);
     const read = [];
     await each(async (tab) => { read.push(await tab.eval('document.title')); });
-    assert.deepEqual(read.sort(), ['', '', '', '', 'read']);
+    assert.deepEqual(read.sort(), [...Array(ALL - 1).fill(''), 'read']);
 
     await worker.eval('chrome.storage.local.set({ speak: false, always: false })');
     const [[, page, front]] = tabs;
     await front.send('Page.bringToFront');
     await front.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await expect([5, 4], 'with "even when the chat is open in front of me" off, only that chat is silent', (tab, p) => write(tab, p));
+    await expect([ALL, ALL - 1], 'with "even when the chat is open in front of me" off, only that chat is silent', (tab, p) => write(tab, p));
     await worker.eval('chrome.storage.local.set({ always: true })');
-    await expect([5, 5], 'with it on, that chat rings too', (tab, p) => write(tab, p));
+    await expect([ALL, ALL], 'with it on, that chat rings too', (tab, p) => write(tab, p));
     await worker.eval('chrome.storage.local.set({ ring: false })');
-    await expect([5, 0], 'with both off it is silent', (tab, p) => write(tab, p));
+    await expect([ALL, 0], 'with both off it is silent', (tab, p) => write(tab, p));
   }
 
   if (part === 'living') {
@@ -297,13 +304,13 @@ try {
     await sleep(1500);
     worker = await browser.freshWorker();
     await watchWorker();
-    await expect([5, 5], 'after the extension is turned off and on the open tabs still work, without a reload', (tab, p) => write(tab, p));
+    await expect([ALL, ALL], 'after the extension is turned off and on the open tabs still work, without a reload', (tab, p) => write(tab, p));
     await extensions.eval('chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })'); // else a reloaded one stays off
     await worker.eval('setTimeout(() => chrome.runtime.reload(), 50); 0');
     await sleep(1500);
     worker = await browser.freshWorker();
     await watchWorker();
-    await expect([5, 5], 'after an update of the extension the open tabs still work, without a reload', (tab, p) => write(tab, p));
+    await expect([ALL, ALL], 'after an update of the extension the open tabs still work, without a reload', (tab, p) => write(tab, p));
 
     // The sound itself, in the page that plays it: running, and neither silent nor clipped.
     await worker.eval('getSettings().then((s) => { rangAt = -Infinity; return chime(s); })');
