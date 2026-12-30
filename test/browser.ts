@@ -220,14 +220,21 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
     return tab;
   }
 
-  async function worker(): Promise<Tab> {
-    const tab = await attach(({ type, url }) => type === 'service_worker' && url.endsWith('/background.js'));
-    await eventually(
-      'the background script',
-      async () => (await tab.eval<boolean>('Boolean(globalThis.chrome?.storage)')) || undefined,
-    );
-    return tab;
-  }
+  // Chrome has built-in extensions whose script is named background.js too, so ours is asked for its name.
+  const worker = (): Promise<Tab> =>
+    eventually('the background script', async () => {
+      const { targetInfos } = await send<{ targetInfos: Target[] }>('Target.getTargets');
+      let ours: Tab | undefined;
+      for (const { type, url, targetId } of targetInfos) {
+        if (type !== 'service_worker' || !url.endsWith('/background.js')) continue;
+        const tab = await connect(targetId);
+        const name = await tab.eval<string | null>(
+          'globalThis.chrome?.storage ? chrome.runtime.getManifest().name : null',
+        );
+        if (name === 'AI Chime') ours = tab;
+      }
+      return ours;
+    });
 
   // Helium's own ad blocker reloads every tab once its lists are in, some two seconds after a first start.
   const { targetInfos } = await send<{ targetInfos: Target[] }>('Target.getTargets');
