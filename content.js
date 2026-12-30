@@ -5,8 +5,6 @@
   globalThis.aiChime = true;
 
   const site = SITES.find(({ host }) => location.hostname === host);
-  // The stop button can vanish for a moment between two steps of one answer (a tool call, then text).
-  const SETTLE_MS = 1200;
   // Escape stops an answer on some sites and closes menus on all: only one right before the end counts.
   const ESCAPE_MS = 1500;
   // After a move to another conversation the old stop button can stay for a moment.
@@ -23,10 +21,6 @@
   let run; // the answer being written
   let ended; // the last answer that ended
   let escapeAt = -Infinity;
-
-  function tell(type) {
-    chrome.runtime.sendMessage({ type }).catch(() => {});
-  }
 
   // Chromium freezes the hidden tabs looked at longest ago, five or so stay awake, and a frozen page neither writes nor
   // answers. It leaves a page alone while that page holds a lock, so one is held for as long as an answer is written.
@@ -45,7 +39,6 @@
       afterSwitch,
       letSleep: stayAwake(),
     };
-    tell('writing');
   }
 
   function drop() {
@@ -60,7 +53,6 @@
     }
     if (run?.chat && chatId() !== run.chat) {
       drop();
-      tell('left');
       if (writing()) start(true);
     } else if (writing()) {
       if (run?.goneAt && run.byUser) drop(); // it was ended by the user, or seemed to be; what is written now is another
@@ -71,21 +63,19 @@
       run.goneAt = performance.now();
       run.byUser ||= run.goneAt - escapeAt < ESCAPE_MS;
       run.byUser ||= run.afterSwitch && run.goneAt - run.startedAt < LEFTOVER_MS;
-      tell('gone');
+      chrome.runtime.sendMessage({ type: 'gone', at: run.goneAt }).catch(() => {});
     }
   }
 
-  function endedNow() {
+  // Whether an answer has ended by itself and nothing more is written.
+  function endedNow(at) {
     check();
-    // The background script's delay is a little shorter or longer than asked, hence the margin.
-    if (!run?.goneAt || performance.now() - run.goneAt < SETTLE_MS - 100) return null;
+    if (!run?.goneAt || run.goneAt !== at) return false; // it came back since then
     ended = run;
     run = undefined;
     setTimeout(ended.letSleep, AFTERWARDS_MS);
-    return { silent: Boolean(ended.byUser), watching: watching() };
+    return !ended.byUser;
   }
-
-  const watching = () => document.visibilityState === 'visible' && document.hasFocus();
 
   const inLastAnswer = (selector) => {
     const answer = answers().at(-1);
@@ -144,8 +134,8 @@
     return pressed;
   }
 
-  chrome.runtime.onMessage.addListener(({ type }, _sender, reply) => {
-    if (type === 'ended?') reply(endedNow());
+  chrome.runtime.onMessage.addListener(({ type, at }, _sender, reply) => {
+    if (type === 'ended?') reply(endedNow(at));
     if (type === 'speak') {
       speak().then(reply, () => reply(false));
       return true;
@@ -164,15 +154,11 @@
   }, true);
   window.addEventListener('popstate', () => { if (run && !run.chat) run.byUser = true; });
   document.addEventListener('keydown', ({ isTrusted, key }) => {
-    if (isTrusted && key === 'Escape') escapeAt = performance.now();
+    const closesMenu = visible('[role="menu"], [role="listbox"], [role="dialog"]').length;
+    if (isTrusted && key === 'Escape' && !closesMenu) escapeAt = performance.now();
   }, true);
-
-  for (const type of ['focus', 'visibilitychange']) {
-    window.addEventListener(type, () => { if (chrome.runtime?.id && watching()) tell('seen'); });
-  }
 
   const observer = new MutationObserver(check);
   observer.observe(document, { subtree: true, childList: true, attributes: true });
-  tell('left');
   check();
 })();

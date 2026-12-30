@@ -168,165 +168,150 @@ try {
     for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
   const write = async (tab, page, ms = 100) => { await show(tab, page.stop); await sleep(ms); await show(tab, page.idle); };
-  const badge = () => worker.eval('chrome.action.getBadgeText({})');
 
   if (part === 'ringing') {
-  await expect([0, 0], 'page load is silent', async () => {});
-  await expect([0, 0], 'writing is silent', (tab, page) => show(tab, page.stop));
-  await expect([0, 0], 'a short gap between two steps is silent', async (tab, page) => { await show(tab, page.idle); await sleep(300); await show(tab, page.stop); });
-  await expect([5, 5], 'the end of an answer is announced once on every site', (tab, page) => show(tab, page.idle));
-  assert.equal(await badge(), '5', 'the icon counts the finished answers');
-  await expect([0, 0], 'a stop pressed by the user is silent', async (tab, page) => {
-    await show(tab, page.stop);
-    await clickOn(tab, '#composer > *');
-    await sleep(100);
-    await show(tab, page.idle);
-  });
-  await expect([0, 0], 'leaving for a finished conversation is silent, also when the old button stays for a moment', async (tab, page) => {
-    await show(tab, page.stop);
-    await sleep(50);
-    await tab.eval(`window.first = location.href; history.pushState(0, '', location.href.replace(/1{8,}/, '22222222222')); 0`);
-    await show(tab, page.stop);
-    await sleep(300);
-    await show(tab, page.idle);
-  });
-  await expect([5, 5], 'the end is announced after a move to a conversation that is still being written', async (tab, page) => {
-    await show(tab, page.stop);
-    await sleep(50);
-    await tab.eval(`history.replaceState(0, '', window.first); 0`);
-    await show(tab, page.stop);
-    await sleep(3300);
-    await show(tab, page.idle);
-  });
+    await expect([0, 0], 'page load is silent', async () => {});
+    await expect([0, 0], 'writing is silent', (tab, page) => show(tab, page.stop));
+    await expect([0, 0], 'a short gap between two steps is silent', async (tab, page) => { await show(tab, page.idle); await sleep(300); await show(tab, page.stop); });
+    await expect([0, 0], 'two gaps in a row are silent, though together they last 1.2 s', async (tab, page) => {
+      for (const ms of [40, 1160]) { await show(tab, page.idle); await sleep(ms); await show(tab, page.stop); await sleep(30); }
+    });
+    await expect([5, 5], 'the end of an answer is announced once on every site', (tab, page) => show(tab, page.idle));
+    await expect([0, 0], 'a stop pressed by the user is silent', async (tab, page) => {
+      await show(tab, page.stop);
+      await clickOn(tab, '#composer > *');
+      await sleep(100);
+      await show(tab, page.idle);
+    });
+    await expect([0, 0], 'leaving for a finished conversation is silent, also when the old button stays for a moment', async (tab, page) => {
+      await show(tab, page.stop);
+      await sleep(50);
+      await tab.eval(`window.first = location.href; history.pushState(0, '', location.href.replace(/1{8,}/, '22222222222')); 0`);
+      await show(tab, page.stop);
+      await sleep(300);
+      await show(tab, page.idle);
+    });
+    await expect([5, 5], 'the end is announced after a move to a conversation that is still being written', async (tab, page) => {
+      await show(tab, page.stop);
+      await sleep(50);
+      await tab.eval(`history.replaceState(0, '', window.first); 0`);
+      await show(tab, page.stop);
+      await sleep(3300);
+      await show(tab, page.idle);
+    });
 
-  await expect([5, 5], 'the end is announced when the old button goes before the new one comes', async (tab, page) => {
-    await show(tab, page.stop);
-    await sleep(50);
-    await tab.eval(`history.replaceState(0, '', location.href.replace(/1{8,}/, '33333333333')); 0`);
-    await show(tab, page.stop);
-    await sleep(200);
-    await show(tab, page.idle);
-    await sleep(400);
-    await show(tab, page.stop);
-    await sleep(500);
-    await show(tab, page.idle);
-  });
-  await expect([5, 5], 'Escape before a short gap does not silence the end', async (tab, page) => {
-    await show(tab, page.stop);
-    for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await show(tab, page.idle);
-    await sleep(300);
-    await show(tab, page.stop);
-    await sleep(1700);
-    await show(tab, page.idle);
-  });
-  await expect([0, 0], 'going back from a conversation without a name is silent', async (tab, page) => {
-    await tab.eval(`history.pushState(0, '', '/?temporary'); 0`);
-    await show(tab, page.stop);
-    await sleep(100);
-    await tab.eval('history.back()');
-    await sleep(300);
-    await show(tab, page.idle);
-  });
+    await expect([5, 5], 'the end is announced when the old button goes before the new one comes', async (tab, page) => {
+      await show(tab, page.stop);
+      await sleep(50);
+      await tab.eval(`history.replaceState(0, '', location.href.replace(/1{8,}/, '33333333333')); 0`);
+      await show(tab, page.stop);
+      await sleep(200);
+      await show(tab, page.idle);
+      await sleep(400);
+      await show(tab, page.stop);
+      await sleep(500);
+      await show(tab, page.idle);
+    });
+    await expect([5, 5], 'Escape before a short gap does not silence the end', async (tab, page) => {
+      await show(tab, page.stop);
+      for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await show(tab, page.idle);
+      await sleep(300);
+      await show(tab, page.stop);
+      await sleep(1700);
+      await show(tab, page.idle);
+    });
+    await expect([0, 0], 'going back from a conversation without a name is silent', async (tab, page) => {
+      await tab.eval(`history.pushState(0, '', '/?temporary'); 0`);
+      await show(tab, page.stop);
+      await sleep(100);
+      await tab.eval('history.back()');
+      await sleep(300);
+      await show(tab, page.idle);
+    });
 
   }
 
   if (part === 'reading') {
-  await worker.eval(`chrome.storage.local.set({ action: 'speak' })`);
-  await each((tab, page) => answers(tab, page.answer(`one ${page.read}`)));
-  await expect([5, 5], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
-  await titles('');
-  await expect([5, 5], 'an answer without a read-aloud button rings, and never reads an older one', async (tab, page) => {
-    await show(tab, page.stop);
-    await answers(tab, page.answer(`one ${page.read}`), page.answer('two'));
-    await sleep(100);
-    await show(tab, page.idle);
-  });
-  await titles('');
-  await expect([5, 0], 'read aloud presses the button of the new answer instead of ringing', async (tab, page, url) => {
-    // One after another, as if the voice of the one before had ended.
-    await sleep(Object.keys(PAGES).indexOf(url) * 1500);
-    setTimeout(() => worker.eval('spokeAt = -Infinity'), 500);
-    await show(tab, page.stop);
-    await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`));
-    await sleep(100);
-    await show(tab, page.idle);
-  });
-  await titles('read');
-  await each(async (tab, _page, url) => assert.equal(await tab.eval('document.activeElement.tagName'), 'TEXTAREA', url));
-  console.log('ok each site pressed it exactly once and the focus stayed in the text box');
+    await worker.eval(`chrome.storage.local.set({ action: 'speak' })`);
+    await each((tab, page) => answers(tab, page.answer(`one ${page.read}`)));
+    await expect([5, 5], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
+    await titles('');
+    await expect([5, 5], 'an answer without a read-aloud button rings, and never reads an older one', async (tab, page) => {
+      await show(tab, page.stop);
+      await answers(tab, page.answer(`one ${page.read}`), page.answer('two'));
+      await sleep(100);
+      await show(tab, page.idle);
+    });
+    await titles('');
+    await expect([5, 0], 'read aloud presses the button of the new answer instead of ringing', async (tab, page, url) => {
+      // One after another, as if the voice of the one before had ended.
+      await sleep(Object.keys(PAGES).indexOf(url) * 1500);
+      setTimeout(() => worker.eval('spokeAt = -Infinity'), 500);
+      await show(tab, page.stop);
+      await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`));
+      await sleep(100);
+      await show(tab, page.idle);
+    });
+    await titles('read');
+    await each(async (tab, _page, url) => assert.equal(await tab.eval('document.activeElement.tagName'), 'TEXTAREA', url));
+    console.log('ok each site pressed it exactly once and the focus stayed in the text box');
 
-  await worker.eval('spokeAt = -Infinity');
-  await expect([5, 4], 'of answers that end together one is read aloud, also when it repeats an older one', async (tab, page) => {
-    await show(tab, page.stop);
-    await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`), page.answer(`three ${page.read}`));
-    await sleep(100);
-    await show(tab, page.idle);
-  });
-
-  await worker.eval(`chrome.storage.session.get().then((all) => Promise.all(Object.keys(all).filter((k) => k.startsWith('tab:')).map((k) => setTab(Number(k.slice(4)), { state: 'done', at: 0 }))))`);
-  // Looking at the chat: no sound, and the icon stops counting it.
-  await worker.eval(`chrome.storage.local.set({ action: 'sound', quiet: true })`);
-  const [, page, front] = tabs[0];
-  await front.send('Page.bringToFront');
-  await front.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await sleep(300);
-  assert.equal(await badge(), '4', 'the chat in front is no longer counted');
-  const before = await worker.eval('[ended, rang]');
-  await write(front, page);
-  await sleep(2600);
-  assert.deepEqual(await worker.eval('[ended, rang]'), [before[0] + 1, before[1]]);
-  assert.equal(await badge(), '4');
-  await front.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  await (await browser.open('about:blank')).send('Page.bringToFront');
-  console.log('ok quiet while the user looks at the chat; the icon counts only answers not seen yet');
-
+    await worker.eval('spokeAt = -Infinity');
+    await expect([5, 4], 'of answers that end together one is read aloud, also when it repeats an older one', async (tab, page) => {
+      await show(tab, page.stop);
+      await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`), page.answer(`three ${page.read}`));
+      await sleep(100);
+      await show(tab, page.idle);
+    });
   }
 
   if (part === 'living') {
-  // An updated extension takes over the tabs that are already open.
-  const extensions = await browser.open('chrome://extensions');
-  await extensions.eval(`(async () => { for (const on of [false, true]) await chrome.management.setEnabled('${browser.extension}', on); })()`);
-  await sleep(1500);
-  worker = await browser.freshWorker();
-  await watchWorker();
-  await expect([5, 5], 'after the extension is turned off and on the open tabs still work, without a reload', (tab, p) => write(tab, p));
-  await extensions.eval('chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })'); // else a reloaded one stays off
-  await worker.eval('setTimeout(() => chrome.runtime.reload(), 50); 0');
-  await sleep(1500);
-  worker = await browser.freshWorker();
-  await watchWorker();
-  await expect([5, 5], 'after an update of the extension the open tabs still work, without a reload', (tab, p) => write(tab, p));
+    // An updated extension takes over the tabs that are already open.
+    const extensions = await browser.open('chrome://extensions');
+    await extensions.eval(`(async () => { for (const on of [false, true]) await chrome.management.setEnabled('${browser.extension}', on); })()`);
+    await sleep(1500);
+    worker = await browser.freshWorker();
+    await watchWorker();
+    await expect([5, 5], 'after the extension is turned off and on the open tabs still work, without a reload', (tab, p) => write(tab, p));
+    await extensions.eval('chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })'); // else a reloaded one stays off
+    await worker.eval('setTimeout(() => chrome.runtime.reload(), 50); 0');
+    await sleep(1500);
+    worker = await browser.freshWorker();
+    await watchWorker();
+    await expect([5, 5], 'after an update of the extension the open tabs still work, without a reload', (tab, p) => write(tab, p));
 
-  // The sound itself, in the page that plays it: running, and neither silent nor clipped.
-  await worker.eval('getSettings().then((s) => { rangAt = -Infinity; return chime(s); })');
-  const player = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
-  await sleep(200);
-  assert.equal(await player.eval('ctx.state'), 'running');
-  for (const name of ['bell', 'marimba', 'soft']) {
-    const peak = await player.eval(`(async () => { const c = new OfflineAudioContext(1, 48000 * 3, 48000); scheduleSound(c, '${name}', 1); return (await c.startRendering()).getChannelData(0).reduce((a, b) => Math.max(a, Math.abs(b)), 0); })()`);
-    assert.ok(peak > 0.1 && peak < 1, `${name}: peak ${peak}`);
-    console.log('ok sound', name, 'peak at full volume', peak.toFixed(2));
-  }
+    // The sound itself, in the page that plays it: running, and neither silent nor clipped.
+    await worker.eval('getSettings().then((s) => { rangAt = -Infinity; return chime(s); })');
+    const player = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
+    await sleep(200);
+    assert.equal(await player.eval('ctx.state'), 'running');
+    for (const name of ['bell', 'marimba', 'soft']) {
+      const peak = await player.eval(`(async () => { const c = new OfflineAudioContext(1, 48000 * 3, 48000); scheduleSound(c, '${name}', 1); return (await c.startRendering()).getChannelData(0).reduce((a, b) => Math.max(a, Math.abs(b)), 0); })()`);
+      assert.ok(peak > 0.1 && peak < 1, `${name}: peak ${peak}`);
+      console.log('ok sound', name, 'peak at full volume', peak.toFixed(2));
+    }
 
-  // Settings, changed in the popup, survive a browser restart.
-  const popup = await browser.open(`chrome-extension://${browser.extension}/popup.html`);
-  await popup.send('Page.bringToFront'); // a background tab holds back audio, and a file is saved only once it has played
-  await popup.eval(`document.querySelector('[value="speak"]').click(); document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
-  const wav = Buffer.concat([Buffer.from('RIFF\xac\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x88\x06\0\0', 'latin1'), Buffer.from(Array.from({ length: 1672 }, (_, i) => 128 + 40 * Math.sin(i / 3)))]);
-  await popup.eval(`(async () => { const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob('${wav.toString('base64')}'), (c) => c.charCodeAt(0))], 'mine.wav', { type: 'audio/wav' })); const f = document.getElementById('file'); f.files = t.files; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await sleep(700);
-  assert.equal(await popup.eval(`document.getElementById('error').textContent`), '');
-  assert.deepEqual(browser.errors, []);
-  await browser.quit();
-  browser = await launch();
-  const saved = await browser.worker.eval('getSettings()');
-  assert.deepEqual([saved.action, saved.sound, saved.volume, saved.file.name], ['speak', 'file', 0.3, 'mine.wav']);
-  await browser.worker.eval('getSettings().then(chime)');
-  const ownSound = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
-  await ownSound.eval(`playSound(${JSON.stringify(saved)})`);
-  assert.deepEqual(browser.errors, []);
-  console.log('ok settings and the own sound file survive a browser restart; no errors in any page');
+    // Settings, changed in the popup, survive a browser restart.
+    const popup = await browser.open(`chrome-extension://${browser.extension}/popup.html`);
+    await popup.send('Page.bringToFront'); // a background tab holds back audio
+    await popup.eval(`document.querySelector('[value="speak"]').click(); document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
+    const wav = Buffer.concat([Buffer.from('RIFF\xac\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x88\x06\0\0', 'latin1'), Buffer.from(Array.from({ length: 1672 }, (_, i) => 128 + 40 * Math.sin(i / 3)))]);
+    await popup.eval(`(async () => { const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob('${wav.toString('base64')}'), (c) => c.charCodeAt(0))], 'mine.wav', { type: 'audio/wav' })); const f = document.getElementById('file'); f.files = t.files; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await sleep(700);
+    assert.deepEqual(await popup.eval(`[document.getElementById('error').textContent, document.getElementById('file-name').textContent, form.elements.sound.value]`), ['', 'mine.wav', 'file']);
+    const drawn = await popup.eval(`[...document.querySelectorAll('canvas')].map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v))`);
+    assert.deepEqual(drawn, [true, true, true, true]);
+    assert.deepEqual(browser.errors, []);
+    await browser.quit();
+    browser = await launch();
+    const saved = await browser.worker.eval('getSettings()');
+    assert.deepEqual([saved.action, saved.sound, saved.volume, saved.file.name], ['speak', 'file', 0.3, 'mine.wav']);
+    await browser.worker.eval('getSettings().then(chime)');
+    const ownSound = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
+    await ownSound.eval(`playSound(${JSON.stringify(saved)})`);
+    assert.deepEqual(browser.errors, []);
+    console.log('ok settings and the own sound file survive a browser restart; no errors in any page');
   }
 } finally {
   clearTimeout(deadline);

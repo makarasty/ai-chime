@@ -3,25 +3,29 @@
 <meta charset="utf-8">
 <title>AI Chime</title>
 <link rel="stylesheet" href="popup.css">
-<form>
-  <fieldset>
-    <legend>Когда ИИ закончил отвечать</legend>
-    <label><input type="radio" name="action" value="sound"> Сыграть звук</label>
-    <label><input type="radio" name="action" value="speak"> Прочитать ответ вслух</label>
-    <p id="speak-note">Нажимает кнопку озвучки самого сайта. Где её нет, играет звук.</p>
-  </fieldset>
-  <fieldset>
-    <legend>Звук</legend>
-    <label><input type="radio" name="sound" value="bell"> Колокольчик</label>
-    <label><input type="radio" name="sound" value="marimba"> Маримба</label>
-    <label><input type="radio" name="sound" value="soft"> Мягкий аккорд</label>
-    <label><input type="radio" name="sound" value="file"> <span id="file-name">Свой файл</span></label>
-    <input type="file" id="file" accept="audio/*" aria-label="Свой звуковой файл">
+<main>
+  <h1>AI Chime</h1>
+  <form>
+    <fieldset class="modes">
+      <legend>Когда ИИ дописал ответ</legend>
+      <div>
+        <label><input type="radio" name="action" value="sound"><span>Сыграть звук</span></label>
+        <label><input type="radio" name="action" value="speak"><span>Прочитать вслух</span></label>
+      </div>
+    </fieldset>
+    <p id="speak-note" hidden>Нажмёт кнопку озвучки на самом сайте. Если её нет, сыграет звук.</p>
+    <fieldset class="sounds">
+      <legend>Звук</legend>
+      <label><input type="radio" name="sound" value="bell"><span>Колокольчик</span><canvas></canvas></label>
+      <label><input type="radio" name="sound" value="marimba"><span>Маримба</span><canvas></canvas></label>
+      <label><input type="radio" name="sound" value="soft"><span>Мягкий аккорд</span><canvas></canvas></label>
+      <label id="own" hidden><input type="radio" name="sound" value="file"><span id="file-name"></span><canvas></canvas></label>
+    </fieldset>
+    <label class="pick"><input type="file" id="file" accept="audio/*"><span id="pick-text">Выбрать свой файл</span></label>
     <p id="error" role="alert"></p>
-    <label class="row">Громкость <input type="range" name="volume" min="0.05" max="1" step="0.05"></label>
-    <button type="button" id="listen">Послушать</button>
-  </fieldset>
-</form>
+    <label class="volume">Громкость <input type="range" name="volume" min="0.05" max="1" step="0.05"></label>
+  </form>
+</main>
 <script src="settings.js"></script>
 <script src="sounds.js"></script>
 <script src="clip.js"></script>
