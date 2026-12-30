@@ -23,6 +23,13 @@ export const PAGES: Record<string, FakePage> = {
     answer: (inner) => `<section data-turn="assistant">${inner}</section>`,
     read: menu(read('role="menuitem" data-testid="voice-play-turn-action-button"')),
   },
+  // The page of a signed-in visitor.
+  'https://chatgpt.com/c/11111111-bbbb': {
+    stop: '<button data-composer-primary-action><svg><path d="M4.5 5.75C4.5 5.05964 5.05964 4.5"></path></svg>s</button>',
+    idle: '<button data-composer-primary-action data-composer-voice-start="true">s</button>',
+    answer: (inner) => `<div data-turn-key="1">${inner}</div>`,
+    read: `<div class="turn-action-controls">${read('aria-label="Read aloud"', '<svg><path d="M9.75122 4.09203C9.75122 3.61482"></path></svg>read')}</div>`,
+  },
   'https://claude.ai/chat/11111111-aaaa': {
     stop: '<button data-testid="chat-input-stop">s</button>',
     idle: '',

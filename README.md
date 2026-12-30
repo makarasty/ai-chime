@@ -59,7 +59,7 @@ The settings are in English and Russian and follow the browser's language.
 
 | Site | Rings at the end of an answer | Reads aloud |
 | --- | --- | --- |
-| ChatGPT | ✅ signed out; 🧪 signed in | 🧪 |
+| ChatGPT | ✅ signed in and out | ✅ signed in |
 | Gemini | ✅ signed in and out | ✅ with its tab in front |
 | DeepSeek | ✅ signed in | ✅ |
 | Claude | 🧪 | 🧪 |
@@ -70,7 +70,7 @@ The settings are in English and Russian and follow the browser's language.
 
 Gemini draws the buttons under an answer only once you look at the tab, so in the background it rings instead of reading. If your site does not ring, please [open an issue](https://github.com/makarasty/ai-chime/issues).
 
-**When a site changes its page**, the extension does not go silent at once. If it no longer finds the button it knows, it looks for any new button that is called "stop", and without one it waits until the text of the answer stops growing. The settings then say which site has changed and have a link to report it. [A check](https://github.com/makarasty/ai-chime/actions/workflows/sites.yml) looks at the sites every day too, as far as they let in a visitor without an account.
+**When a site changes its page**, the extension does not go silent at once. If it no longer finds the button it knows, it looks for any new button that is called "stop", and without one it waits until the text of the answer stops growing. The settings then say which site has changed and have a link to report it. [A daily check](https://github.com/makarasty/ai-chime/actions/workflows/sites.yml) asks Gemini a question and reads its scripts; the other four show it a check for robots or a sign-in, so there your report is the only news.
 
 <details>
 <summary>When it stays silent, and when it rings by mistake</summary>

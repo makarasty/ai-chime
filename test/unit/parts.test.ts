@@ -35,6 +35,7 @@ test.each([
   ['chatgpt.com', '/g/g-p-1/c/68f0-ab?x=1', '68f0-ab'],
   ['chatgpt.com', '/uc/anon-1', 'anon-1'],
   ['chatgpt.com', '/c/WEB:temporary', undefined],
+  ['chatgpt.com', '/c/local-chat-1', undefined],
   ['chatgpt.com', '/', undefined],
   ['claude.ai', '/chat/1b2c', '1b2c'],
   ['claude.ai', '/new', undefined],

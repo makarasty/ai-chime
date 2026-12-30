@@ -19,18 +19,21 @@ export interface Site {
   more?: string;
 }
 
-// No sign may depend on the page's language. All were read on 2026-12-30: ChatGPT and Gemini `stop` on live answers,
-// the rest in the sites' own scripts, except those marked "not seen", which come from other public extensions.
+// No sign may depend on the page's language. All were seen on live answers on 2026-12-30, except Claude's, read in the
+// site's own scripts, and those marked "not seen", which come from other public extensions.
 export const SITES: Site[] = [
   {
     host: 'chatgpt.com',
     name: 'ChatGPT',
-    chat: /\/u?c\/(?!WEB:)([^/?]+)/u, // "WEB:..." is a temporary name that changes while the answer is written
-    // Signed-out visitors get a lighter page with the first sign; the second is the signed-in page's (not seen).
-    stop: '[data-composer-submit][data-stop-generating], [data-testid="stop-button"]',
-    answer: '[data-message-role="assistant"], [data-turn="assistant"], [data-message-author-role="assistant"]',
-    // Not seen: the signed-out page has no read-aloud.
-    read: '[data-testid="voice-play-turn-action-button"]',
+    // "WEB:..." and "local-..." are temporary names that change while the answer is written.
+    chat: /\/u?c\/(?!WEB:|local-)([^/?]+)/u,
+    // Signed-in visitors get the page with the first sign of each pair, a button known by its square; signed-out ones a
+    // lighter page with the second. The third is of an older page (not seen).
+    stop: '[data-composer-primary-action]:has(path[d^="M4.5 5.75C4.5 5.05964"]), [data-composer-submit][data-stop-generating], [data-testid="stop-button"]',
+    answer:
+      '[data-turn-key], [data-message-role="assistant"], [data-turn="assistant"], [data-message-author-role="assistant"]',
+    // The signed-out page has no read-aloud.
+    read: '.turn-action-controls button:has(path[d^="M9.75122 4.09203"]), [data-testid="voice-play-turn-action-button"]',
     more: '[data-turn="assistant"] button[aria-haspopup="menu"]',
   },
   {
@@ -50,7 +53,7 @@ export const SITES: Site[] = [
     // Two pages are served at random (seen signed out): the first sign of each pair is the older page's, the second the newer's.
     stop: '.send-button.stop, [data-test-id="stop-button"]',
     answer: 'model-response, [data-test-id="model-response"]',
-    // The menu item is not seen: the signed-out menu has no read-aloud.
+    // The signed-out menu has no read-aloud.
     read: 'button.tts-button, [data-test-id="tts-button"]',
     more: '[data-test-id="more-menu-button"] button, [data-test-id="model-response"] [aria-haspopup="menu"]',
   },
