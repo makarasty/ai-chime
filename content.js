@@ -67,14 +67,14 @@
     }
   }
 
-  // Whether an answer has ended by itself and nothing more is written.
+  // False unless an answer has ended by itself and nothing more is written.
   function endedNow(at) {
     check();
     if (!run?.goneAt || run.goneAt !== at) return false; // it came back since then
     ended = run;
     run = undefined;
     setTimeout(ended.letSleep, AFTERWARDS_MS);
-    return !ended.byUser;
+    return !ended.byUser && { watching: document.visibilityState === 'visible' && document.hasFocus() };
   }
 
   const inLastAnswer = (selector) => {

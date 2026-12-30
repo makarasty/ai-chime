@@ -5,6 +5,7 @@ if (globalThis.importScripts) importScripts('settings.js');
 // and not in the page because a hidden tab's timers can be a minute late.
 const SETTLE_MS = 1200;
 const TOGETHER_MS = 2000; // answers that end together ring once
+const RING_FIRST_MS = 900; // the voice starts when the sound has mostly died away
 const TALKING_MS = 10_000; // a site's voice takes a while to be heard
 const PAGES = chrome.runtime.getManifest().content_scripts[0].matches;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -26,25 +27,35 @@ async function chime(settings) {
 }
 
 let spokeAt = -Infinity;
-async function answerEnded(tabId) {
+async function speak(tabId) {
+  // Two chats must not talk at once.
+  const before = spokeAt;
+  if (performance.now() - before < TALKING_MS) return false;
+  spokeAt = performance.now();
+  const talking = await chrome.tabs.query({ url: PAGES, audible: true });
+  if (!talking.length && await chrome.tabs.sendMessage(tabId, { type: 'speak' }).catch(() => false)) return true;
+  spokeAt = before;
+  return false;
+}
+
+async function answerEnded(tabId, watching) {
   const settings = await getSettings();
-  if (settings.action === 'speak') {
-    // Two chats must not talk at once: the second one rings.
-    const before = spokeAt;
-    if (performance.now() - before > TALKING_MS) {
-      spokeAt = performance.now();
-      const talking = await chrome.tabs.query({ url: PAGES, audible: true });
-      if (!talking.length && await chrome.tabs.sendMessage(tabId, { type: 'speak' }).catch(() => false)) return;
-      spokeAt = before;
-    }
+  if (watching && !settings.always) return;
+  if (settings.ring) {
+    await chime(settings);
+    if (!settings.speak) return;
+    await sleep(RING_FIRST_MS);
+    await speak(tabId);
+  } else if (settings.speak && !(await speak(tabId))) {
+    await chime(settings); // nothing to read it with: silence would look like an answer still being written
   }
-  await chime(settings);
 }
 
 chrome.runtime.onMessage.addListener(async ({ type, at }, { tab }) => {
   if (type !== 'gone') return;
   await sleep(SETTLE_MS);
-  if (await chrome.tabs.sendMessage(tab.id, { type: 'ended?', at }).catch(() => false)) answerEnded(tab.id);
+  const end = await chrome.tabs.sendMessage(tab.id, { type: 'ended?', at }).catch(() => false);
+  if (end) answerEnded(tab.id, end.watching);
 });
 
 // Tabs open since before the extension was installed, updated or turned on have no working copy of the content script.

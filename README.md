@@ -1,6 +1,6 @@
 # AI Chime
 
-A browser extension that plays a sound when an AI chat finishes its answer, or presses the site's own read-aloud button instead. It works on ChatGPT, Claude, Gemini, Grok and DeepSeek, also when the chat is in a background tab.
+A browser extension that plays a sound when an AI chat finishes its answer, presses the site's own read-aloud button, or does both. It works on ChatGPT, Claude, Gemini, Grok and DeepSeek, also when the chat is in a background tab.
 
 ## Install
 
@@ -15,12 +15,13 @@ Firefox 142 or newer: open `about:debugging#/runtime/this-firefox`, press **Load
 
 ## Settings
 
-Click the extension's icon: sound or read aloud, one of three sounds or your own file (its first 8 seconds are kept, at the loudness of the built-in ones), volume. A click on a sound plays it. The settings are kept in the browser's local storage. If choosing a file closes the popup (Firefox), open the same page from the extension's options.
+Click the extension's icon. Three switches: play a sound, read the answer aloud, and do so even when the chat is open in front of you (on by default). With the first two on, the sound plays and the voice follows. Below them are eight sounds, your own file (its first 8 seconds are kept, at the loudness of the built-in ones) and the volume. A click on a sound chooses and plays it. The settings are kept in the browser's local storage. If choosing a file closes the popup (Firefox), open the same page from the extension's options.
 
-If read aloud is chosen, the sound plays when the new answer has no such button, when the answer failed, or when another chat is already being read.
+With read aloud alone, the sound plays when the new answer has no such button, when the answer failed, or when another chat is already being read.
 
 ## When it stays silent
 
+- The third switch is off and you are looking at the chat.
 - You pressed Stop, or Escape right before the end.
 - You opened another conversation in the same tab before the answer ended.
 - Another answer rang less than two seconds ago.
@@ -43,4 +44,4 @@ Signed-in pages were not checked on any site. On the live pages `sites.js` and `
 node test/e2e.mjs
 ```
 
-It needs `CHROMIUM_PATH`, a Chromium that still accepts `--load-extension`, runs headless and muted, and takes about 40 seconds.
+It needs `CHROMIUM_PATH`, a Chromium that still accepts `--load-extension`, runs headless and muted, and takes about a minute.

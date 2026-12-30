@@ -1,18 +1,29 @@
 const form = document.querySelector('form');
+const list = document.getElementById('sounds');
 const fileInput = document.getElementById('file');
 const error = document.getElementById('error');
 const WAVE_SECONDS = 2;
 const WAVE_RATE = 8000;
+const BAR = 3; // px from one bar to the next
 
-function show({ action, sound, volume, file }) {
-  form.elements.action.value = action;
-  form.elements.sound.value = sound;
-  form.elements.volume.value = volume;
+let settings;
+
+function addSound(value, name) {
+  const label = list.appendChild(document.createElement('label'));
+  const input = label.appendChild(document.createElement('input'));
+  Object.assign(input, { type: 'radio', name: 'sound', value });
+  label.appendChild(document.createElement('span')).textContent = name;
+  label.appendChild(document.createElement('canvas'));
+}
+
+function show() {
+  form.querySelector('[value="file"]')?.parentElement.remove();
+  if (settings.file) addSound('file', settings.file.name);
+  document.getElementById('pick-text').textContent = settings.file ? 'Выбрать другой файл' : 'Добавить свой звук';
+  for (const name of ['ring', 'speak', 'always']) form.elements[name].checked = settings[name];
+  form.elements.sound.value = settings.sound;
+  form.elements.volume.value = settings.volume;
   fillVolume();
-  document.getElementById('speak-note').hidden = action !== 'speak';
-  document.getElementById('own').hidden = !file;
-  document.getElementById('file-name').textContent = file?.name ?? '';
-  document.getElementById('pick-text').textContent = file ? 'Выбрать другой файл' : 'Выбрать свой файл';
 }
 
 // The filled part of the track.
@@ -21,53 +32,84 @@ function fillVolume() {
   volume.style.setProperty('--volume', volume.value);
 }
 
-// The real sound, drawn: the loudest moment of each of 56 slices of its first two seconds.
-async function drawWave(sound, file) {
-  const ctx = new OfflineAudioContext(1, WAVE_SECONDS * WAVE_RATE, WAVE_RATE);
-  if (sound === 'file') await scheduleFile(ctx, file.url, 1);
-  else scheduleSound(ctx, sound, 1);
-  const samples = (await ctx.startRendering()).getChannelData(0);
-  const size = samples.length / 56;
-  const slices = Array.from({ length: 56 }, (_, i) =>
+// The real sounds, drawn: how loud each slice of the first two seconds is.
+const waves = {};
+async function measure(sound) {
+  const offline = new OfflineAudioContext(1, WAVE_SECONDS * WAVE_RATE, WAVE_RATE);
+  if (sound === 'file') await scheduleFile(offline, settings.file.url, 1);
+  else scheduleSound(offline, sound, 1);
+  const samples = (await offline.startRendering()).getChannelData(0);
+  const { offsetWidth } = form.querySelector(`[value="${sound}"] ~ canvas`);
+  const count = Math.floor(offsetWidth / BAR);
+  const size = samples.length / count;
+  waves[sound] = Array.from({ length: count }, (_, i) =>
     samples.subarray(i * size, (i + 1) * size).reduce((max, v) => Math.max(max, Math.abs(v)), 0));
-  const loudest = Math.max(...slices);
+  paint(sound);
+}
 
+// While a sound plays, its bars light up from the left; otherwise those of the chosen one are lit.
+function paint(sound, played = form.elements.sound.value === sound ? 1 : 0) {
   const canvas = form.querySelector(`[value="${sound}"] ~ canvas`);
-  const pen = canvas.getContext('2d');
+  const wave = waves[sound];
+  if (!canvas || !wave) return;
+  const { offsetWidth: width, offsetHeight: height } = canvas;
   const scale = Math.max(2, devicePixelRatio);
-  canvas.width = 168 * scale;
-  canvas.height = 30 * scale;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const pen = canvas.getContext('2d');
   pen.scale(scale, scale);
-  pen.fillStyle = getComputedStyle(canvas).color;
-  slices.forEach((v, i) => {
-    const height = Math.max(1.5, 28 * v / loudest);
+  const style = getComputedStyle(canvas);
+  const [lit, unlit] = ['--accent', '--line'].map((name) => {
+    canvas.style.color = `var(${name})`;
+    return style.color;
+  });
+  const loudest = Math.max(...wave);
+  wave.forEach((v, i) => {
+    const bar = Math.max(1.5, height * v / loudest);
+    pen.fillStyle = i < played * wave.length ? lit : unlit;
     pen.beginPath();
-    pen.roundRect(i * 3, 15 - height / 2, 1.7, height, 0.8);
+    pen.roundRect(i * BAR, (height - bar) / 2, 1.7, bar, 0.8);
     pen.fill();
   });
 }
+const paintAll = () => Object.keys(waves).forEach((sound) => paint(sound));
 
-async function draw() {
-  const { file } = await getSettings();
-  await Promise.all(['bell', 'marimba', 'soft', ...(file ? ['file'] : [])].map((sound) => drawWave(sound, file)));
+let running;
+function listen(sound) {
+  playSound({ ...settings, sound });
+  cancelAnimationFrame(running);
+  paintAll();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  const step = () => {
+    const played = (performance.now() - start) / 1000 / WAVE_SECONDS;
+    paint(sound, Math.min(1, Math.max(0, played)));
+    if (played < 1) running = requestAnimationFrame(step);
+  };
+  step();
 }
 
-form.elements.volume.addEventListener('input', fillVolume);
-form.addEventListener('submit', (event) => event.preventDefault());
+// Only what was changed: a second settings page open elsewhere may be out of date.
+function save(changed) {
+  Object.assign(settings, changed);
+  return chrome.storage.local.set(changed);
+}
 
-form.addEventListener('change', async ({ target }) => {
-  if (target === fileInput) return;
-  // Only what was changed: a second settings page open elsewhere may be out of date.
-  await chrome.storage.local.set({ [target.name]: target.type === 'range' ? Number(target.value) : target.value });
-  const settings = await getSettings();
-  show(settings);
-  if (target.name === 'volume') playSound(settings);
-  if (target.name === 'sound') draw();
+form.addEventListener('submit', (event) => event.preventDefault());
+form.elements.volume.addEventListener('input', fillVolume);
+
+form.addEventListener('change', ({ target }) => {
+  if (target.type === 'checkbox') save({ [target.name]: target.checked });
+  if (target.name === 'sound') save({ sound: target.value });
+  if (target.name === 'volume') {
+    save({ volume: Number(target.value) });
+    listen(settings.sound);
+  }
 });
 
 // A click also comes with the arrow keys, and on the sound already chosen, to hear it again.
-form.addEventListener('click', async ({ target }) => {
-  if (target.name === 'sound') playSound({ ...await getSettings(), sound: target.value });
+list.addEventListener('click', ({ target }) => {
+  if (target.name === 'sound') listen(target.value);
 });
 
 fileInput.addEventListener('change', async () => {
@@ -75,19 +117,23 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   error.textContent = '';
   try {
-    const clip = { name: file.name, url: await makeClip(file) };
-    await chrome.storage.local.set({ sound: 'file', file: clip });
+    await save({ file: { name: file.name, url: await makeClip(file) }, sound: 'file' });
   } catch {
     error.textContent = 'Этот файл не открылся как звук. Подойдут mp3, wav, ogg, m4a.';
     return;
   } finally {
     fileInput.value = ''; // so that the same file can be chosen again
   }
-  const settings = await getSettings();
-  show(settings);
-  draw();
-  playSound(settings);
+  show();
+  await measure('file');
+  listen('file');
 });
 
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
-getSettings().then(show).then(draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintAll);
+
+(async () => {
+  for (const [value, { name }] of Object.entries(SOUNDS)) addSound(value, name);
+  settings = await getSettings();
+  show();
+  for (const sound of [...Object.keys(SOUNDS), ...(settings.file ? ['file'] : [])]) measure(sound);
+})();

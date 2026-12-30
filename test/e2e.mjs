@@ -233,7 +233,7 @@ try {
   }
 
   if (part === 'reading') {
-    await worker.eval(`chrome.storage.local.set({ action: 'speak' })`);
+    await worker.eval(`chrome.storage.local.set({ ring: false, speak: true })`);
     await each((tab, page) => answers(tab, page.answer(`one ${page.read}`)));
     await expect([5, 5], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
     await titles('');
@@ -264,6 +264,30 @@ try {
       await sleep(100);
       await show(tab, page.idle);
     });
+
+    await worker.eval('chrome.storage.local.set({ ring: true })');
+    await expect([5, 5], 'with both on, all ring and one is read aloud too', async (tab, page) => {
+      await worker.eval('spokeAt = -Infinity');
+      await tab.eval(`document.title = ''; 0`);
+      await show(tab, page.stop);
+      await answers(tab, page.answer(`four ${page.read}`));
+      await sleep(100);
+      await show(tab, page.idle);
+    });
+    await sleep(1500);
+    const read = [];
+    await each(async (tab) => { read.push(await tab.eval('document.title')); });
+    assert.deepEqual(read.sort(), ['', '', '', '', 'read']);
+
+    await worker.eval('chrome.storage.local.set({ speak: false, always: false })');
+    const [[, page, front]] = tabs;
+    await front.send('Page.bringToFront');
+    await front.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await expect([5, 4], 'with "even when the chat is open in front of me" off, only that chat is silent', (tab, p) => write(tab, p));
+    await worker.eval('chrome.storage.local.set({ always: true })');
+    await expect([5, 5], 'with it on, that chat rings too', (tab, p) => write(tab, p));
+    await worker.eval('chrome.storage.local.set({ ring: false })');
+    await expect([5, 0], 'with both off it is silent', (tab, p) => write(tab, p));
   }
 
   if (part === 'living') {
@@ -286,7 +310,7 @@ try {
     const player = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
     await sleep(200);
     assert.equal(await player.eval('ctx.state'), 'running');
-    for (const name of ['bell', 'marimba', 'soft']) {
+    for (const name of await player.eval('Object.keys(SOUNDS)')) {
       const peak = await player.eval(`(async () => { const c = new OfflineAudioContext(1, 48000 * 3, 48000); scheduleSound(c, '${name}', 1); return (await c.startRendering()).getChannelData(0).reduce((a, b) => Math.max(a, Math.abs(b)), 0); })()`);
       assert.ok(peak > 0.1 && peak < 1, `${name}: peak ${peak}`);
       console.log('ok sound', name, 'peak at full volume', peak.toFixed(2));
@@ -295,18 +319,26 @@ try {
     // Settings, changed in the popup, survive a browser restart.
     const popup = await browser.open(`chrome-extension://${browser.extension}/popup.html`);
     await popup.send('Page.bringToFront'); // a background tab holds back audio
-    await popup.eval(`document.querySelector('[value="speak"]').click(); document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
+    await popup.eval(`document.querySelector('[name="speak"]').click(); document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
+    // Clicking through the sounds: each click is heard at once and the last one stays.
+    const heard = await popup.eval(`(async () => {
+      const list = [];
+      playSound = ((f) => (s) => { list.push(s.sound); return f(s); })(playSound);
+      for (const radio of document.querySelectorAll('[name="sound"]')) { radio.click(); await new Promise((r) => setTimeout(r, 80)); }
+      return [list, Object.keys(SOUNDS), (await getSettings()).sound, ctx.state];
+    })()`);
+    assert.deepEqual([heard[0], heard[2], heard[3]], [heard[1], heard[1].at(-1), 'running']);
     const wav = Buffer.concat([Buffer.from('RIFF\xac\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x88\x06\0\0', 'latin1'), Buffer.from(Array.from({ length: 1672 }, (_, i) => 128 + 40 * Math.sin(i / 3)))]);
     await popup.eval(`(async () => { const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob('${wav.toString('base64')}'), (c) => c.charCodeAt(0))], 'mine.wav', { type: 'audio/wav' })); const f = document.getElementById('file'); f.files = t.files; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await sleep(700);
-    assert.deepEqual(await popup.eval(`[document.getElementById('error').textContent, document.getElementById('file-name').textContent, form.elements.sound.value]`), ['', 'mine.wav', 'file']);
+    assert.deepEqual(await popup.eval(`[document.getElementById('error').textContent, document.querySelector('[value="file"] ~ span').textContent, form.elements.sound.value]`), ['', 'mine.wav', 'file']);
     const drawn = await popup.eval(`[...document.querySelectorAll('canvas')].map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v))`);
-    assert.deepEqual(drawn, [true, true, true, true]);
+    assert.deepEqual(drawn, Array(9).fill(true));
     assert.deepEqual(browser.errors, []);
     await browser.quit();
     browser = await launch();
     const saved = await browser.worker.eval('getSettings()');
-    assert.deepEqual([saved.action, saved.sound, saved.volume, saved.file.name], ['speak', 'file', 0.3, 'mine.wav']);
+    assert.deepEqual([saved.speak, saved.sound, saved.volume, saved.file.name], [true, 'file', 0.3, 'mine.wav']);
     await browser.worker.eval('getSettings().then(chime)');
     const ownSound = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
     await ownSound.eval(`playSound(${JSON.stringify(saved)})`);
