@@ -1,3 +1,4 @@
+import { deepEqual } from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
 import { sleep } from '../browser.ts';
 import { ALL, Chats, clickOn, done, pressEscape, writeAnswer, writing } from './chats.ts';
@@ -68,4 +69,22 @@ test('Escape before a short gap does not silence the end', async () => {
     await sleep(1700);
     await done(chat);
   });
+});
+
+test('a ring that comes while the page that plays it is still being made waits for it', async () => {
+  // Made slowly, so that the other rings are sure to come meanwhile.
+  await chats.worker(`(async () => {
+    if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
+    globalThis.early = 0;
+    let made = false;
+    const make = chrome.offscreen.createDocument.bind(chrome.offscreen);
+    chrome.offscreen.createDocument = async (page) => { await make(page); await new Promise((r) => { setTimeout(r, 1000); }); made = true; };
+    const tell = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (message) => { if (!made) early++; return tell(message); };
+  })()`);
+  await chats.expect(ALL, ALL.length, async (chat) => {
+    await sleep(chats.list.indexOf(chat) * 100);
+    await writeAnswer(chat);
+  });
+  deepEqual([await chats.worker('early'), chats.browser.errors], [0, []]);
 });

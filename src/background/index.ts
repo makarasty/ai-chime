@@ -20,7 +20,18 @@ const sleep = (ms: number): Promise<void> =>
 const ask = <Reply>(tabId: number, question: ToPage): Promise<Reply | false> =>
   chrome.tabs.sendMessage<ToPage, Reply>(tabId, question).catch(() => false);
 
-let creating: Promise<void> | undefined;
+async function makePlayer(): Promise<void> {
+  if (await chrome.offscreen.hasDocument()) return;
+  await chrome.offscreen.createDocument({
+    url: 'offscreen/index.html',
+    reasons: ['AUDIO_PLAYBACK'],
+    justification: 'Plays the sound when an answer is ready',
+  });
+}
+
+// The browser says "there is such a page" as soon as it starts to make it, when nobody in it listens yet. So every ring
+// waits for the one that is being made.
+let making: Promise<void> | undefined;
 let rangAt = -Infinity;
 async function chime(choice: Choice, volume: number): Promise<void> {
   if (performance.now() - rangAt < TOGETHER_MS) return;
@@ -31,18 +42,10 @@ async function chime(choice: Choice, volume: number): Promise<void> {
     await playSound(choice, volume);
     return;
   }
-  if (!(await chrome.offscreen.hasDocument())) {
-    creating ??= chrome.offscreen
-      .createDocument({
-        url: 'offscreen/index.html',
-        reasons: ['AUDIO_PLAYBACK'],
-        justification: 'Plays the sound when an answer is ready',
-      })
-      .finally(() => {
-        creating = undefined;
-      });
-    await creating;
-  }
+  making ??= makePlayer().finally(() => {
+    making = undefined;
+  });
+  await making;
   await chrome.runtime.sendMessage<Play>({ type: 'play', choice, volume });
 }
 
