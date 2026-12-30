@@ -12,6 +12,17 @@ export const sleep = (ms: number): Promise<void> =>
 
 const ANSWER_MS = 15_000; // a test that hangs says where
 
+/** Tries again until it gets something, or says what never came. */
+async function eventually<T>(what: string, look: () => Promise<T | undefined> | T | undefined): Promise<T> {
+  const until = Date.now() + ANSWER_MS;
+  while (Date.now() < until) {
+    const found = await look();
+    if (found !== undefined) return found;
+    await sleep(50);
+  }
+  throw new Error(`waited in vain: ${what}`);
+}
+
 type Params = Record<string, unknown>;
 interface Target {
   targetId: string;
@@ -93,6 +104,9 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
   });
   let log = '';
   const address = await new Promise<string>((resolve, reject) => {
+    setTimeout(() => {
+      reject(new Error(`the browser gave no address: ${log}`));
+    }, ANSWER_MS).unref();
     proc.stderr.on('data', (data: Buffer) => {
       log += data.toString();
       const found = /DevTools listening on (?<url>ws:\S+)/u.exec(log)?.groups?.['url'];
@@ -181,12 +195,10 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
   }
 
   async function attach(match: (target: Target) => boolean): Promise<Tab> {
-    for (let i = 0; i < 100; i++) {
-      const target = (await send<{ targetInfos: Target[] }>('Target.getTargets')).targetInfos.find(match);
-      if (target) return connect(target.targetId);
-      await sleep(100);
-    }
-    throw new Error('target not found');
+    const target = await eventually(`a page or worker like ${match}`, async () =>
+      (await send<{ targetInfos: Target[] }>('Target.getTargets')).targetInfos.find(match),
+    );
+    return connect(target.targetId);
   }
 
   async function open(url: string, setup?: (tab: Tab) => Promise<unknown>): Promise<Tab> {
@@ -197,22 +209,23 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
     await tab.send('Page.setLifecycleEventsEnabled', { enabled: true });
     await setup?.(tab);
     // The blank page the tab starts with has a load event too, so ours is known by its name.
-    let went = await go(tab, url);
     // On a busy machine the tab's own blank page can still be on its way, and coming, it cancels ours.
-    while (went.errorText === 'net::ERR_ABORTED') went = await go(tab, url);
-    if (went.errorText !== undefined) throw new Error(`${url}: ${went.errorText}`);
-    const until = Date.now() + ANSWER_MS;
-    while (!loads.has(went.loaderId)) {
-      if (Date.now() > until) throw new Error(`${url} did not load`);
-      await sleep(20);
-    }
+    const { loaderId, errorText } = await eventually(`a way to ${url}`, async () => {
+      const went = await go(tab, url);
+      return went.errorText === 'net::ERR_ABORTED' ? undefined : went;
+    });
+    if (errorText !== undefined) throw new Error(`${url}: ${errorText}`);
+    await eventually(`${url} loaded`, () => loads.has(loaderId) || undefined);
     await sleep(200); // the content script starts right after
     return tab;
   }
 
   async function worker(): Promise<Tab> {
     const tab = await attach(({ type, url }) => type === 'service_worker' && url.endsWith('/background.js'));
-    while (!(await tab.eval<boolean>('Boolean(globalThis.chrome?.storage)'))) await sleep(50);
+    await eventually(
+      'the background script',
+      async () => (await tab.eval<boolean>('Boolean(globalThis.chrome?.storage)')) || undefined,
+    );
     return tab;
   }
 
