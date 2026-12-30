@@ -195,7 +195,7 @@ export async function launch({ profile, serve, args = [], window = false }: Opti
   }
 
   async function attach(match: (target: Target) => boolean): Promise<Tab> {
-    const target = await eventually(`a page or worker like ${match}`, async () =>
+    const target = await eventually(`a page or worker like ${String(match)}`, async () =>
       (await send<{ targetInfos: Target[] }>('Target.getTargets')).targetInfos.find(match),
     );
     return connect(target.targetId);
