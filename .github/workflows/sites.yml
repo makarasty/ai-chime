@@ -1,0 +1,35 @@
+# Every day: have the chat sites changed? What cannot be seen without an account is reported as "not seen".
+name: Sites
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: echo "CHROMIUM_PATH=$(npx --yes @puppeteer/browsers@3.3.3 install chrome@stable --path "$RUNNER_TEMP/chrome" --format '{{path}}')" >> "$GITHUB_ENV"
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Twice, because a slow answer is not a changed site.
+      - run: node test/watch-sites.ts | tee report.md || node test/watch-sites.ts | tee report.md
+        shell: bash
+      - name: Tell about a change, unless it has been told
+        if: failure() && hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='A site has changed its page'
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then gh issue comment "$open" --body-file report.md
+          else gh issue create --title "$title" --body-file report.md; fi

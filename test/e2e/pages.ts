@@ -46,7 +46,8 @@ export const PAGES: Record<string, FakePage> = {
   'https://grok.com/c/11111111-aaaa': {
     stop: '<button data-testid="composer-stop">s</button>',
     idle: '<button data-testid="chat-submit">s</button>',
-    answer: (inner) => `<article><div data-testid="response-footer-actions">${inner}</div></article>`,
+    answer: (inner) =>
+      `<div data-testid="assistant-message">${inner.split(' ')[0] ?? ''}</div><div data-testid="response-footer-actions">${inner}</div>`,
     read: menu(read('role="menuitem"', '<svg><use href="#icon-sm-speaker-waves"></use></svg>')),
   },
   'https://chat.deepseek.com/a/chat/s/11111111-aaaa': {

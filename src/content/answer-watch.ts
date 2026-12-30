@@ -1,4 +1,5 @@
 import type { Ending } from '../shared/messages.ts';
+import { ANY } from '../shared/sites.ts';
 import type { Page } from './page.ts';
 
 // Escape stops an answer on some sites and closes menus on all: only one right before the end counts.
@@ -63,15 +64,15 @@ export class AnswerWatch {
 
   /** Called at every change of the page. */
   check(): void {
-    const { chatId, writing } = this.#page;
-    if (this.current?.chat !== undefined && chatId() !== this.current.chat) {
+    const page = this.#page;
+    if (this.current?.chat !== undefined && page.chatId() !== this.current.chat) {
       this.drop();
-      if (writing()) this.#start(true);
-    } else if (writing()) {
+      if (page.writing()) this.#start(true);
+    } else if (page.writing()) {
       // It was ended by the user, or seemed to be; what is written now is another.
       if (this.current?.goneAt !== undefined && this.current.byUser) this.drop();
       const answer = this.current ?? this.#start(false);
-      answer.chat ??= chatId();
+      answer.chat ??= page.chatId();
       answer.goneAt = undefined;
     } else if (this.current && this.current.goneAt === undefined) {
       const answer = this.current;
@@ -90,19 +91,26 @@ export class AnswerWatch {
     if (answer?.goneAt !== at) return false; // it came back since then
     this.ended = answer;
     this.current = undefined;
+    this.#page.guess.rest();
     setTimeout(answer.letSleep, AFTERWARDS_MS);
-    return !answer.byUser && { watching: document.visibilityState === 'visible' && document.hasFocus() };
+    if (answer.byUser) return false;
+    const watching = document.visibilityState === 'visible' && document.hasFocus();
+    return { watching, guessed: !this.#page.known };
   }
 
   /** Notices the user stopping an answer or leaving it: that end is no news to them. */
   watchUser(): void {
-    const { site, visible } = this.#page;
     document.addEventListener(
       'click',
       (event) => {
+        if (!event.isTrusted || !(event.target instanceof Element)) return;
         const answer = this.current;
-        if (!event.isTrusted || !answer || !(event.target instanceof Element)) return;
-        const stop = event.target.closest(site.stop);
+        if (!answer) {
+          this.#page.guess.maybeSending();
+          return;
+        }
+        const { site } = this.#page;
+        const stop = event.target.closest(`${site.stop}, ${ANY.stop}`);
         if (stop && !stop.matches(site.answer)) answer.byUser = true;
         // Until the conversation has its name in the address, a click on the site's own link is the sign of leaving it.
         const link = event.target.closest<HTMLAnchorElement>('a[href]:not([target="_blank"], [href^="#"])');
@@ -116,9 +124,11 @@ export class AnswerWatch {
     });
     document.addEventListener(
       'keydown',
-      ({ isTrusted, key }) => {
-        if (!isTrusted || key !== 'Escape') return;
-        const closesMenu = visible('[role="menu"], [role="listbox"], [role="dialog"]').length > 0;
+      ({ isTrusted, key, shiftKey, isComposing }) => {
+        if (!isTrusted) return;
+        if (key === 'Enter' && !shiftKey && !isComposing) this.#page.guess.maybeSending();
+        if (key !== 'Escape') return;
+        const closesMenu = this.#page.visible('[role="menu"], [role="listbox"], [role="dialog"]').length > 0;
         if (!closesMenu) this.#escapeAt = performance.now();
       },
       true,

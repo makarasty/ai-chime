@@ -1,4 +1,4 @@
-import type { Settings } from './settings.ts';
+import type { Choice } from './settings.ts';
 
 // Used by the popup (listening, drawing) and by the page that plays the signal.
 // Every sound is made here, there are no audio files; their names are in _locales.
@@ -202,7 +202,7 @@ export async function scheduleFile(ctx: BaseAudioContext, url: string, volume: n
 
 let speaker: AudioContext | undefined;
 let playing: GainNode | undefined;
-export async function playSound({ sound, volume, file }: Settings): Promise<void> {
+export async function playSound({ sound, file }: Choice, volume: number): Promise<void> {
   speaker ??= new AudioContext();
   playing?.gain.setTargetAtTime(0, speaker.currentTime, 0.02); // a new sound replaces the one still playing, without a crack
   playing = undefined;

@@ -103,7 +103,7 @@ test('the settings: every sound is heard at a click, is neither silent nor clipp
   await choose('notes.txt', btoa('not a sound'));
   await sleep(300);
   ok((await popup.eval<string>(`document.getElementById('error').textContent`)).length > 0, 'a bad file is refused');
-  equal((await settings()).file, undefined);
+  equal((await settings()).file, null);
   await choose('mine.wav', wav);
   await sleep(700);
   deepEqual(
@@ -117,6 +117,21 @@ test('the settings: every sound is heard at a click, is neither silent nor clipp
       `[...document.querySelectorAll('canvas')].map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean))`,
     ),
     Array.from({ length: SOUND_NAMES.length + 1 }, () => true),
+  );
+
+  // A sound of its own for one site, and back.
+  const pick = (host: string, value: string): Promise<unknown> =>
+    popup.eval(`{ const list = document.querySelector('#site'); list.value = '${host}'; list.dispatchEvent(new Event('change')); }
+      document.querySelector('[value="${value}"]').click(); 0`);
+  await pick('claude.ai', 'harp');
+  await pick('grok.com', 'bowl');
+  await pick('grok.com', 'same');
+  await sleep(200);
+  const { sound, sites } = await settings();
+  deepEqual([sound, sites], ['file', { 'claude.ai': { sound: 'harp', file: null } }]);
+  deepEqual(
+    await popup.eval(`[document.querySelector('[value="same"]').checked, document.querySelector('[value="file"]')]`),
+    [true, null],
   );
   deepEqual(chats.browser.errors, []);
 });
@@ -135,7 +150,7 @@ test('the settings and the own file survive a browser restart, and the file is w
     },
   );
   await chats.worker(
-    `chrome.storage.local.get().then((settings) => chrome.runtime.sendMessage({ type: 'play', settings }))`,
+    `chrome.storage.local.get().then(({ sound, file, volume }) => chrome.runtime.sendMessage({ type: 'play', choice: { sound, file }, volume }))`,
   );
   await sleep(500);
   deepEqual((await heard(player)).types, ['AudioBufferSourceNode']);

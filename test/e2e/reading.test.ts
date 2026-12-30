@@ -77,6 +77,13 @@ test('"even when I have this chat open" off: only that chat is silent; on: it ri
   await chats.expect(ALL, ALL.length, writeAnswer);
 });
 
+test('a site rings with its own sound, the others with the common one', async () => {
+  await change({ ring: true, sites: { 'claude.ai': { sound: 'harp', file: null } } });
+  await chats.expect(ALL, ALL.length, writeAnswer);
+  const sounds = await chats.worker<string[]>('seen.sounds');
+  deepEqual(sounds.toSorted(), ['harp', ...ALL.slice(1).map(() => 'kalimba')]);
+});
+
 test('with both off it is silent', async () => {
   await change({ ring: false });
   await chats.expect(ALL, 0, writeAnswer);

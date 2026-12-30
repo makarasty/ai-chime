@@ -13,7 +13,7 @@ export const ALL = Object.keys(PAGES);
 // Seen from outside the background script, at the browser's own functions: which chats it found to have ended and how
 // many sounds it started. Its clock can be sent ahead, so that nothing has to wait for "less than ten seconds ago".
 const SPY = `
-  globalThis.seen = { ended: [], rang: 0 };
+  globalThis.seen = { ended: [], rang: 0, sounds: [] };
   globalThis.ahead = 0; globalThis.jump = 0;
   {
     const now = performance.now.bind(performance);
@@ -25,7 +25,7 @@ const SPY = `
       return reply;
     };
     const tell = chrome.runtime.sendMessage.bind(chrome.runtime);
-    chrome.runtime.sendMessage = (message) => { if (message.type === 'play') seen.rang++; return tell(message); };
+    chrome.runtime.sendMessage = (message) => { if (message.type === 'play') { seen.rang++; seen.sounds.push(message.choice.sound); } return tell(message); };
   }
   0`;
 
@@ -73,7 +73,7 @@ export class Chats {
 
   /** Does the step in every chat: these must be found ended, once each, with so many sounds in all. */
   async expect(ended: string[], rang: number, step: (chat: Chat) => Promise<unknown>): Promise<void> {
-    await this.worker('seen = { ended: [], rang: 0 }; 0');
+    await this.worker('seen = { ended: [], rang: 0, sounds: [] }; 0');
     await this.each(step);
     const look = (): Promise<{ ended: string[]; rang: number }> => this.worker('seen');
     // A busy machine is late, so news is waited for; then as long again as the extension waits (1.2 s) and more, so
@@ -128,6 +128,26 @@ export async function clickOn({ tab }: Chat, selector: string): Promise<void> {
   );
   for (const type of ['mousePressed', 'mouseReleased']) {
     await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
+}
+
+/** The user sends a message: Enter, and the page empties the text box and shows the message. */
+export async function send({ tab }: Chat, text: string): Promise<void> {
+  await tab.eval(
+    `{ const box = document.querySelector('textarea'); box.value = ${JSON.stringify(text)}; box.focus(); } 0`,
+  );
+  const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+  for (const type of ['rawKeyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, ...enter });
+  await tab.eval(`document.querySelector('textarea').value = '';
+    document.querySelector('main').append(Object.assign(document.createElement('p'), { textContent: ${JSON.stringify(text)} })); 0`);
+}
+
+/** Text that grows word by word, as an answer does. The page itself could not: in a hidden tab its timers are slow. */
+export async function grow({ tab }: Chat, words: number): Promise<void> {
+  await tab.eval(`document.querySelector('main').append(document.createElement('p')); 0`);
+  for (let i = 0; i < words; i++) {
+    await tab.eval(`document.querySelector('main').lastChild.append('another word '); 0`);
+    await sleep(200);
   }
 }
 

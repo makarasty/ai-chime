@@ -1,16 +1,15 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
+import { test } from 'vitest';
 import en from '../../public/_locales/en/messages.json' with { type: 'json' };
 import ru from '../../public/_locales/ru/messages.json' with { type: 'json' };
 import { manifest } from '../../src/manifest.ts';
-import { DEFAULTS, getSettings } from '../../src/shared/settings.ts';
+import { type Choice, choiceFor, DEFAULTS } from '../../src/shared/settings.ts';
 import { SITES } from '../../src/shared/sites.ts';
 import { SOUND_NAMES } from '../../src/shared/sounds.ts';
 
 const root = join(import.meta.dirname, '../..');
-afterEach(() => vi.unstubAllGlobals());
 
 test('both languages have the same texts, every sound has a name and every text on the page exists', () => {
   deepEqual(Object.keys(ru), Object.keys(en));
@@ -52,10 +51,19 @@ test.each([
   equal(site?.chat.exec(path)?.slice(1).find(Boolean), name);
 });
 
-test.each([
-  ['a sound this version does not have', { sound: 'ding' }],
-  ['an own file that is not there', { sound: 'file', file: null }],
-])('settings with %s fall back to the first sound', async (_what, saved) => {
-  vi.stubGlobal('chrome', { storage: { local: { get: () => Promise.resolve({ ...DEFAULTS, ...saved }) } } });
-  expect((await getSettings()).sound).toBe('kalimba');
+const FILE = { name: 'mine.mp3', url: 'data:,' };
+test.each<[string, { common?: Record<string, unknown>; own?: Choice }, string]>([
+  ['the common sound', { common: { sound: 'bowl' } }, 'bowl'],
+  ['its own sound', { common: { sound: 'bowl' }, own: { sound: 'harp', file: null } }, 'harp'],
+  ['its own file', { own: { sound: 'file', file: FILE } }, 'file'],
+  [
+    'the common one when its own file is gone',
+    { common: { sound: 'bowl' }, own: { sound: 'file', file: null } },
+    'bowl',
+  ],
+  ['the first one when the common file is gone', { common: { sound: 'file' } }, 'kalimba'],
+  ['the first one when this version has no such sound', { common: { sound: 'ding' } }, 'kalimba'],
+])('a site rings with %s', (_what, { common, own }, sound) => {
+  const sites = own ? { 'claude.ai': own } : {};
+  equal(choiceFor({ ...DEFAULTS, ...common, sites }, 'claude.ai').sound, sound);
 });

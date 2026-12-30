@@ -2,7 +2,7 @@
 import type { Gone, ToPage } from '../shared/messages.ts';
 import { SITES, type Site } from '../shared/sites.ts';
 import { AnswerWatch } from './answer-watch.ts';
-import { readPage } from './page.ts';
+import { Page } from './page.ts';
 import { readAloud } from './read-aloud.ts';
 
 declare global {
@@ -10,7 +10,9 @@ declare global {
 }
 
 function start(site: Site): void {
-  const page = readPage(site);
+  const page = new Page(site, () => {
+    check();
+  });
   const watch = new AnswerWatch(page, (at) => {
     chrome.runtime.sendMessage<Gone>({ type: 'gone', at }).catch(() => {});
   });
@@ -27,7 +29,10 @@ function start(site: Site): void {
   });
 
   watch.watchUser();
-  const observer = new MutationObserver(check);
+  const observer = new MutationObserver((changes) => {
+    page.guess.notice(changes);
+    check();
+  });
   function check(): void {
     // The types say it is always there; it goes when the extension is updated or turned off.
     if ((chrome.runtime as Partial<typeof chrome.runtime> | undefined)?.id === undefined) {
@@ -37,7 +42,7 @@ function start(site: Site): void {
     }
     watch.check();
   }
-  observer.observe(document, { subtree: true, childList: true, attributes: true });
+  observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   check();
 }
 

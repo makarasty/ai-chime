@@ -12,6 +12,7 @@ It works on ChatGPT, Claude, Gemini, Grok and DeepSeek, also while the chat is i
 
 What you can set:
 • the sound: kalimba, marimba, singing bowl, harp, vibraphone, electric piano, little bell, soft chord, or a file of your own
+• a sound of its own for each site, so you hear who has finished
 • the volume
 • reading aloud: the extension presses the site's own read-aloud button for you, and rings if there is none
 • whether to ring while you are looking at that chat
@@ -32,6 +33,7 @@ AI Chime is not made by or connected with OpenAI, Anthropic, Google, xAI or Deep
 
 Что можно настроить:
 • звук: калимба, маримба, поющая чаша, арфа, вибрафон, электропиано, колокольчик, мягкий аккорд или ваш файл
+• свой звук для каждого сайта: слышно, кто именно дописал
 • громкость
 • чтение вслух: расширение само нажмёт кнопку озвучки на сайте, а если её нет, позвонит
 • звонить ли, когда этот чат открыт перед вами

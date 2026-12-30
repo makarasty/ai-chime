@@ -1,6 +1,7 @@
 import type { Ending, Gone, Play, ToPage } from '../shared/messages.ts';
-import { getSettings, type Settings } from '../shared/settings.ts';
-import { PAGES } from '../shared/sites.ts';
+import { type Choice, choiceFor, getSettings } from '../shared/settings.ts';
+import { noteChanged } from '../shared/changed.ts';
+import { PAGES, type Site, SITES } from '../shared/sites.ts';
 import { playSound } from '../shared/sounds.ts';
 
 // The stop button can vanish for a moment between two steps of one answer (a tool call, then text). The wait is here
@@ -21,13 +22,13 @@ const ask = <Reply>(tabId: number, question: ToPage): Promise<Reply | false> =>
 
 let creating: Promise<void> | undefined;
 let rangAt = -Infinity;
-async function chime(settings: Settings): Promise<void> {
+async function chime(choice: Choice, volume: number): Promise<void> {
   if (performance.now() - rangAt < TOGETHER_MS) return;
   rangAt = performance.now();
   // Chromium's sound plays in an offscreen page: a service worker has no audio, and a background tab may be muted or
   // frozen. Firefox has no such pages and needs none: its background script is a page itself.
   if (!('offscreen' in chrome)) {
-    await playSound(settings);
+    await playSound(choice, volume);
     return;
   }
   if (!(await chrome.offscreen.hasDocument())) {
@@ -42,7 +43,7 @@ async function chime(settings: Settings): Promise<void> {
       });
     await creating;
   }
-  await chrome.runtime.sendMessage<Play>({ type: 'play', settings });
+  await chrome.runtime.sendMessage<Play>({ type: 'play', choice, volume });
 }
 
 let spokeAt = -Infinity;
@@ -58,27 +59,30 @@ async function speak(tabId: number): Promise<boolean> {
   return false;
 }
 
-async function answerEnded(tabId: number, watching: boolean): Promise<void> {
+async function answerEnded(tabId: number, site: Site, watching: boolean): Promise<void> {
   const settings = await getSettings();
+  const choice = choiceFor(settings, site.host);
   if (watching && !settings.always) return;
   if (settings.ring) {
-    await chime(settings);
+    await chime(choice, settings.volume);
     if (!settings.speak) return;
     await sleep(RING_FIRST_MS);
     await speak(tabId);
   } else if (settings.speak && !(await speak(tabId))) {
-    await chime(settings); // nothing to read it with: silence would look like an answer still being written
+    await chime(choice, settings.volume); // nothing to read it with: silence would look like an answer still being written
   }
 }
 
-async function signGone(tabId: number, at: number): Promise<void> {
+async function signGone(tabId: number, site: Site, at: number): Promise<void> {
   await sleep(SETTLE_MS);
   const ending = await ask<Ending>(tabId, { type: 'ended?', at });
-  if (ending !== false) await answerEnded(tabId, ending.watching);
+  if (ending === false) return;
+  await Promise.all([answerEnded(tabId, site, ending.watching), noteChanged(site.host, ending.guessed)]);
 }
 
-chrome.runtime.onMessage.addListener((message: Gone | Play, { tab }) => {
-  if (message.type === 'gone' && tab?.id !== undefined) void signGone(tab.id, message.at);
+chrome.runtime.onMessage.addListener((message: Gone | Play, { tab, url }) => {
+  const site = SITES.find(({ host }) => (url ?? '').startsWith(`https://${host}/`));
+  if (message.type === 'gone' && tab?.id !== undefined && site) void signGone(tab.id, site, message.at);
 });
 
 // Tabs open since before the extension was installed, updated or turned on have no working copy of the content script.

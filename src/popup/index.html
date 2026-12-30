@@ -14,16 +14,18 @@
       <label class="switch"
         ><span data-text="always"></span><input type="checkbox" role="switch" name="always"
       /></label>
-      <fieldset>
-        <legend data-text="sound"></legend>
-        <div id="sounds"></div>
-      </fieldset>
+      <div class="head">
+        <label for="site" id="sound" data-text="sound"></label
+        ><select id="site"></select>
+      </div>
+      <div id="sounds" role="radiogroup" aria-labelledby="sound"></div>
       <label class="pick"><input type="file" id="file" accept="audio/*" /><span id="pick-text"></span></label>
       <p id="error" role="alert"></p>
       <label class="volume"
         ><span data-text="volume"></span> <input type="range" name="volume" min="0.05" max="1" step="0.05"
       /></label>
     </form>
+    <p id="changed" hidden><span></span> <a target="_blank"></a></p>
   </main>
   <script type="module" src="index.ts"></script>
 </html>

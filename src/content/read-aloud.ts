@@ -39,27 +39,27 @@ function appears<T>(look: () => T | undefined): Promise<T | undefined> {
 
 /** Presses the site's read-aloud button of the answer that has just ended. False if there is nothing to press. */
 export async function readAloud(page: Page, watch: AnswerWatch): Promise<boolean> {
-  const { site, visible, answers, chatId } = page;
+  const { site, visible } = page;
   const { ended } = watch;
-  const answer = answers().at(-1);
+  const answer = page.answers().at(-1);
   if (!ended || !answer) return false;
 
-  const stale = (): boolean => watch.current !== undefined || chatId() !== ended.chat || !answer.isConnected;
+  const stale = (): boolean => watch.current !== undefined || page.chatId() !== ended.chat || !answer.isConnected;
   // A long thread may take old answers off the page and put them back as new elements, so the text counts too, unless
   // there are more answers than before.
   const isOld =
     ended.older.get(answer) === answer.textContent ||
-    (answers().length <= ended.older.size && [...ended.older.values()].includes(answer.textContent));
+    (page.answers().length <= ended.older.size && [...ended.older.values()].includes(answer.textContent));
   if (stale() || isOld) return false;
 
   const inAnswer = (selector: string): HTMLElement | undefined =>
     visible(selector).findLast(
       (el) =>
         !(el instanceof HTMLButtonElement && el.disabled) &&
-        ((answers().at(-1) ?? answer).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        ((page.answers().at(-1) ?? answer).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
     );
 
-  const read = inAnswer(site.read);
+  const read = inAnswer(page.read);
   if (read && !read.closest('[role="menu"]')) {
     press(read);
     return true;
@@ -68,10 +68,10 @@ export async function readAloud(page: Page, watch: AnswerWatch): Promise<boolean
   if (!more) return false;
 
   const typingIn = document.activeElement;
-  const old = new Set(visible(site.read)); // a menu the user has open for another answer
+  const old = new Set(visible(page.read)); // a menu the user has open for another answer
   press(more);
   const item = await appears(() => {
-    const el = inAnswer(site.read);
+    const el = inAnswer(page.read);
     return el && !old.has(el) ? el : undefined;
   });
   const pressed = item !== undefined && !stale();
