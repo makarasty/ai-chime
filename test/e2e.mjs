@@ -8,13 +8,23 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Three parts, each in its own browser, at the same time.
+const PARTS = ['ringing', 'reading', 'living'];
+const part = process.argv[2];
+if (!part) {
+  const codes = await Promise.all(PARTS.map((name) => new Promise((resolve) => {
+    spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: 'inherit' }).on('exit', resolve);
+  })));
+  process.exit(codes.some((code) => code !== 0) ? 1 : 0);
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.env.CHROMIUM_PATH ?? process.env.AGENT_BROWSER_EXECUTABLE_PATH;
 const profile = mkdtempSync(join(tmpdir(), 'ai-chime-'));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let browser;
 let stage = 'launch';
-const deadline = setTimeout(() => { console.error('timed out at:', stage); browser?.proc.kill(); process.exit(1); }, 50_000);
+const deadline = setTimeout(() => { console.error('timed out at:', stage); browser?.proc.kill(); process.exit(1); }, 55_000);
 
 const menu = (item) => `<button aria-haspopup="menu" onpointerdown="if(!window.m){m=document.body.appendChild(document.createElement('div'));m.innerHTML=this.dataset.item}" data-item="${item.replaceAll('"', '&quot;')}">more</button>`;
 const read = (attrs, inner = 'read') => `<button ${attrs} onclick="document.title+='read'+(this.closest('.old')?'-old':'')">${inner}</button>`;
@@ -26,7 +36,7 @@ const PAGES = {
   },
   'https://claude.ai/chat/11111111-aaaa': {
     stop: '<button data-testid="chat-input-stop">s</button>', idle: '',
-    answer: (inner) => `<div data-testid="assistant-message" data-is-streaming="false">text</div>${inner}`,
+    answer: (inner) => `<div data-testid="assistant-message" data-is-streaming="false">${inner.split(' ')[0]}</div>${inner}`,
     read: read('data-testid="action-bar-read-aloud"'),
   },
   'https://gemini.google.com/app/1111111111aaaaaa': {
@@ -59,6 +69,7 @@ async function launch() {
   await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
   const pending = new Map();
   const errors = [];
+  const loads = new Map();
   let id = 0;
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     stage = `${method} ${JSON.stringify(params).slice(0, 200)}`;
@@ -73,10 +84,11 @@ async function launch() {
       return message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result);
     }
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+    if (message.method === 'Page.loadEventFired') loads.get(message.sessionId)?.();
     if (message.method === 'Fetch.requestPaused') {
       const { requestId, request } = message.params;
       const page = PAGES[request.url];
-      const body = page ? `<!doctype html><textarea></textarea><main></main><div id="composer">${page.idle}</div>` : '';
+      const body = page ? `<!doctype html><textarea></textarea><main></main><button aria-haspopup="menu" onpointerdown="document.title+='wrong'">+</button><div id="composer">${page.idle}</div>` : '';
       send('Fetch.fulfillRequest', { requestId, responseCode: page ? 200 : 404, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: Buffer.from(body).toString('base64') }, message.sessionId);
     }
   });
@@ -93,6 +105,7 @@ async function launch() {
     throw new Error('target not found');
   };
   const session = (sessionId) => ({
+    id: sessionId,
     send: (method, params) => send(method, params, sessionId),
     async eval(expression) {
       const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
@@ -105,14 +118,21 @@ async function launch() {
     const tab = await attach((target) => target.targetId === targetId);
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
     await tab.send('Page.enable');
+    const loaded = new Promise((resolve) => loads.set(tab.id, resolve));
     await tab.send('Page.navigate', { url });
-    while (!(await tab.eval(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`))) await sleep(50);
+    await loaded;
     await sleep(200); // the content script starts right after
     return tab;
   };
-  const worker = await attach((target) => target.type === 'service_worker' && target.url.endsWith('/background.js'));
-  while (!(await worker.eval('typeof getSettings === "function"'))) await sleep(50);
-  return { proc, errors, worker, attach, open, extension: await worker.eval('chrome.runtime.id'), async quit() {
+  const freshWorker = async () => {
+    const worker = await attach((target) => target.type === 'service_worker' && target.url.endsWith('/background.js'));
+    while (!(await worker.eval('typeof getSettings === "function"'))) await sleep(50);
+    return worker;
+  };
+  const worker = await freshWorker();
+  // Helium's bundled ad blocker reloads every tab once its lists are in, about two seconds after a first start.
+  if ((await send('Target.getTargets')).targetInfos.some(({ type }) => type === 'background_page')) await sleep(4000);
+  return { proc, errors, worker, freshWorker, attach, open, extension: await worker.eval('chrome.runtime.id'), async quit() {
     const exited = new Promise((resolve) => proc.once('exit', resolve));
     await send('Browser.close').catch(() => {});
     await exited;
@@ -121,53 +141,165 @@ async function launch() {
 
 browser = await launch();
 try {
-  const { worker } = browser;
-  await worker.eval('chime = ((play) => () => { globalThis.count = (globalThis.count ?? 0) + 1; return play(); })(chime)');
-  const chimes = () => worker.eval('globalThis.count ?? 0');
-  const results = await Promise.all(Object.entries(PAGES).map(async ([url, page]) => [url, page, await browser.open(url)]));
-  const each = (step) => Promise.all(results.map(([url, page, tab]) => step(tab, page, url)));
+  let { worker } = browser;
+  // Counts answers announced and sounds started.
+  const watchWorker = () => worker.eval(`
+    ended = 0; rang = 0;
+    answerEnded = ((f) => (...a) => { ended++; return f(...a); })(answerEnded);
+    chime = ((f) => (...a) => { rang++; return f(...a); })(chime);
+    0`);
+  await watchWorker();
+  const tabs = await Promise.all(Object.entries(PAGES).map(async ([url, page]) => [url, page, await browser.open(url)]));
+  await (await browser.open('about:blank')).send('Page.bringToFront'); // all chats are background tabs
+  const each = (step) => Promise.all(tabs.map(([url, page, tab]) => step(tab, page, url)));
   const show = (tab, html) => tab.eval(`document.querySelector('#composer').innerHTML = ${JSON.stringify(html)}; 0`);
-  const expect = async (added, what, step) => {
-    const before = await chimes();
+  const answers = (tab, ...list) => tab.eval(`document.querySelector('main').innerHTML = ${JSON.stringify(list.map((html, i) => `<div class="${i < list.length - 1 ? 'old' : ''}">${html}</div>`).join(''))}; document.querySelector('textarea').focus(); 0`);
+  const titles = async (expected) => { await each(async (tab, _page, url) => assert.equal(await tab.eval('document.title'), expected, url)); };
+  const expect = async (counts, what, step) => {
+    const before = await worker.eval('[ended, rang]');
     await each(step);
-    // All tabs but one are in the background, where Chromium runs timers once a second.
-    for (let i = 0; i < 40 && await chimes() - before < added; i++) await sleep(200);
-    await sleep(2600);
-    assert.equal(await chimes() - before, added, what);
+    await sleep(2200);
+    const after = await worker.eval('[ended, rang]');
+    assert.deepEqual([after[0] - before[0], after[1] - before[1]], counts, what);
     console.log('ok', what);
   };
-
-  await expect(0, 'page load is silent', async () => {});
-  await expect(0, 'writing is silent', (tab, page) => show(tab, page.stop));
-  await expect(0, 'a short gap between two steps is silent', async (tab, page) => { await show(tab, page.idle); await sleep(300); await show(tab, page.stop); });
-  await expect(5, 'the end of an answer rings once on every site', (tab, page) => show(tab, page.idle));
-  await expect(0, 'a stop pressed by the user is silent', async (tab, page) => {
-    await show(tab, page.stop);
-    const [x, y] = await tab.eval(`(() => { const r = document.querySelector('#composer').firstElementChild.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const clickOn = async (tab, selector) => {
+    const [x, y] = await tab.eval(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  };
+  const write = async (tab, page, ms = 100) => { await show(tab, page.stop); await sleep(ms); await show(tab, page.idle); };
+  const badge = () => worker.eval('chrome.action.getBadgeText({})');
+
+  if (part === 'ringing') {
+  await expect([0, 0], 'page load is silent', async () => {});
+  await expect([0, 0], 'writing is silent', (tab, page) => show(tab, page.stop));
+  await expect([0, 0], 'a short gap between two steps is silent', async (tab, page) => { await show(tab, page.idle); await sleep(300); await show(tab, page.stop); });
+  await expect([5, 5], 'the end of an answer is announced once on every site', (tab, page) => show(tab, page.idle));
+  assert.equal(await badge(), '5', 'the icon counts the finished answers');
+  await expect([0, 0], 'a stop pressed by the user is silent', async (tab, page) => {
+    await show(tab, page.stop);
+    await clickOn(tab, '#composer > *');
+    await sleep(100);
     await show(tab, page.idle);
   });
-  await expect(0, 'leaving for another conversation is silent', async (tab, page) => {
+  await expect([0, 0], 'leaving for a finished conversation is silent, also when the old button stays for a moment', async (tab, page) => {
     await show(tab, page.stop);
     await sleep(50);
     await tab.eval(`window.first = location.href; history.pushState(0, '', location.href.replace(/1{8,}/, '22222222222')); 0`);
+    await show(tab, page.stop);
+    await sleep(300);
     await show(tab, page.idle);
   });
-  await each((tab) => tab.eval(`history.replaceState(0, '', window.first); 0`));
+  await expect([5, 5], 'the end is announced after a move to a conversation that is still being written', async (tab, page) => {
+    await show(tab, page.stop);
+    await sleep(50);
+    await tab.eval(`history.replaceState(0, '', window.first); 0`);
+    await show(tab, page.stop);
+    await sleep(3300);
+    await show(tab, page.idle);
+  });
 
-  // Read aloud.
+  await expect([5, 5], 'the end is announced when the old button goes before the new one comes', async (tab, page) => {
+    await show(tab, page.stop);
+    await sleep(50);
+    await tab.eval(`history.replaceState(0, '', location.href.replace(/1{8,}/, '33333333333')); 0`);
+    await show(tab, page.stop);
+    await sleep(200);
+    await show(tab, page.idle);
+    await sleep(400);
+    await show(tab, page.stop);
+    await sleep(500);
+    await show(tab, page.idle);
+  });
+  await expect([5, 5], 'Escape before a short gap does not silence the end', async (tab, page) => {
+    await show(tab, page.stop);
+    for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await show(tab, page.idle);
+    await sleep(300);
+    await show(tab, page.stop);
+    await sleep(1700);
+    await show(tab, page.idle);
+  });
+  await expect([0, 0], 'going back from a conversation without a name is silent', async (tab, page) => {
+    await tab.eval(`history.pushState(0, '', '/?temporary'); 0`);
+    await show(tab, page.stop);
+    await sleep(100);
+    await tab.eval('history.back()');
+    await sleep(300);
+    await show(tab, page.idle);
+  });
+
+  }
+
+  if (part === 'reading') {
   await worker.eval(`chrome.storage.local.set({ action: 'speak' })`);
-  const answers = (tab, page, last) => tab.eval(`document.querySelector('main').innerHTML = ${JSON.stringify(`<div class="old">${page.answer(page.read)}</div>${last}`)}; document.querySelector('textarea').focus(); 0`);
-  const finishAnswer = async (tab, page) => { await show(tab, page.stop); await sleep(50); await show(tab, page.idle); };
-  await expect(5, 'without a read-aloud button in the last answer it rings, and never reads an older one', async (tab, page) => { await answers(tab, page, page.answer('')); await finishAnswer(tab, page); });
-  await each(async (tab, _page, url) => assert.equal(await tab.eval('document.title'), '', url));
-  await expect(0, 'read aloud presses the button of the last answer instead of ringing', async (tab, page) => { await answers(tab, page, page.answer(page.read)); await finishAnswer(tab, page); });
-  await sleep(4000);
-  await each(async (tab, _page, url) => assert.deepEqual(await tab.eval('[document.title, document.activeElement.tagName]'), ['read', 'TEXTAREA'], url));
-  console.log('ok each site pressed read aloud exactly once and the focus stayed in the text box');
+  await each((tab, page) => answers(tab, page.answer(`one ${page.read}`)));
+  await expect([5, 5], 'an answer that failed rings and does not read the one before it', (tab, page) => write(tab, page));
+  await titles('');
+  await expect([5, 5], 'an answer without a read-aloud button rings, and never reads an older one', async (tab, page) => {
+    await show(tab, page.stop);
+    await answers(tab, page.answer(`one ${page.read}`), page.answer('two'));
+    await sleep(100);
+    await show(tab, page.idle);
+  });
+  await titles('');
+  await expect([5, 0], 'read aloud presses the button of the new answer instead of ringing', async (tab, page, url) => {
+    // One after another, as if the voice of the one before had ended.
+    await sleep(Object.keys(PAGES).indexOf(url) * 1500);
+    setTimeout(() => worker.eval('spokeAt = -Infinity'), 500);
+    await show(tab, page.stop);
+    await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`));
+    await sleep(100);
+    await show(tab, page.idle);
+  });
+  await titles('read');
+  await each(async (tab, _page, url) => assert.equal(await tab.eval('document.activeElement.tagName'), 'TEXTAREA', url));
+  console.log('ok each site pressed it exactly once and the focus stayed in the text box');
+
+  await worker.eval('spokeAt = -Infinity');
+  await expect([5, 4], 'of answers that end together one is read aloud, also when it repeats an older one', async (tab, page) => {
+    await show(tab, page.stop);
+    await answers(tab, page.answer(`one ${page.read}`), page.answer(`three ${page.read}`), page.answer(`three ${page.read}`));
+    await sleep(100);
+    await show(tab, page.idle);
+  });
+
+  await worker.eval(`chrome.storage.session.get().then((all) => Promise.all(Object.keys(all).filter((k) => k.startsWith('tab:')).map((k) => setTab(Number(k.slice(4)), { state: 'done', at: 0 }))))`);
+  // Looking at the chat: no sound, and the icon stops counting it.
+  await worker.eval(`chrome.storage.local.set({ action: 'sound', quiet: true })`);
+  const [, page, front] = tabs[0];
+  await front.send('Page.bringToFront');
+  await front.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await sleep(300);
+  assert.equal(await badge(), '4', 'the chat in front is no longer counted');
+  const before = await worker.eval('[ended, rang]');
+  await write(front, page);
+  await sleep(2600);
+  assert.deepEqual(await worker.eval('[ended, rang]'), [before[0] + 1, before[1]]);
+  assert.equal(await badge(), '4');
+  await front.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await (await browser.open('about:blank')).send('Page.bringToFront');
+  console.log('ok quiet while the user looks at the chat; the icon counts only answers not seen yet');
+
+  }
+
+  if (part === 'living') {
+  // An updated extension takes over the tabs that are already open.
+  const extensions = await browser.open('chrome://extensions');
+  await extensions.eval(`(async () => { for (const on of [false, true]) await chrome.management.setEnabled('${browser.extension}', on); })()`);
+  await sleep(1500);
+  worker = await browser.freshWorker();
+  await watchWorker();
+  await expect([5, 5], 'after the extension is turned off and on the open tabs still work, without a reload', (tab, p) => write(tab, p));
+  await extensions.eval('chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })'); // else a reloaded one stays off
+  await worker.eval('setTimeout(() => chrome.runtime.reload(), 50); 0');
+  await sleep(1500);
+  worker = await browser.freshWorker();
+  await watchWorker();
+  await expect([5, 5], 'after an update of the extension the open tabs still work, without a reload', (tab, p) => write(tab, p));
 
   // The sound itself, in the page that plays it: running, and neither silent nor clipped.
-  await worker.eval('chime()');
+  await worker.eval('getSettings().then((s) => { rangAt = -Infinity; return chime(s); })');
   const player = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
   await sleep(200);
   assert.equal(await player.eval('ctx.state'), 'running');
@@ -180,8 +312,8 @@ try {
   // Settings, changed in the popup, survive a browser restart.
   const popup = await browser.open(`chrome-extension://${browser.extension}/popup.html`);
   await popup.send('Page.bringToFront'); // a background tab holds back audio, and a file is saved only once it has played
-  await popup.eval(`document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
-  const wav = Buffer.concat([Buffer.from('RIFF\xac\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x88\x06\0\0', 'latin1'), Buffer.alloc(1672, 128)]);
+  await popup.eval(`document.querySelector('[value="speak"]').click(); document.querySelector('[value="marimba"]').click(); const v = document.querySelector('[name="volume"]'); v.value = 0.3; v.dispatchEvent(new Event('change', { bubbles: true })); 0`);
+  const wav = Buffer.concat([Buffer.from('RIFF\xac\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x88\x06\0\0', 'latin1'), Buffer.from(Array.from({ length: 1672 }, (_, i) => 128 + 40 * Math.sin(i / 3)))]);
   await popup.eval(`(async () => { const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob('${wav.toString('base64')}'), (c) => c.charCodeAt(0))], 'mine.wav', { type: 'audio/wav' })); const f = document.getElementById('file'); f.files = t.files; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(700);
   assert.equal(await popup.eval(`document.getElementById('error').textContent`), '');
@@ -190,11 +322,12 @@ try {
   browser = await launch();
   const saved = await browser.worker.eval('getSettings()');
   assert.deepEqual([saved.action, saved.sound, saved.volume, saved.file.name], ['speak', 'file', 0.3, 'mine.wav']);
-  await browser.worker.eval('chime()');
+  await browser.worker.eval('getSettings().then(chime)');
   const ownSound = await browser.attach((target) => target.url.endsWith('/offscreen.html'));
   await ownSound.eval(`playSound(${JSON.stringify(saved)})`);
   assert.deepEqual(browser.errors, []);
   console.log('ok settings and the own sound file survive a browser restart; no errors in any page');
+  }
 } finally {
   clearTimeout(deadline);
   await browser.quit();

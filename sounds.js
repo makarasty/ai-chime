@@ -25,17 +25,25 @@ function scheduleSound(ctx, name, volume) {
       osc.stop(t + attack + decay);
     }
   }
+  return out;
+}
+
+async function scheduleFile(ctx, url, volume) {
+  const source = ctx.createBufferSource();
+  const out = ctx.createGain();
+  source.buffer = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+  out.gain.value = volume;
+  source.connect(out).connect(ctx.destination);
+  source.start();
+  return out;
 }
 
 let ctx;
+let playing;
 async function playSound({ sound, volume, file }) {
-  if (sound === 'file' && file) {
-    const audio = new Audio(file.url);
-    audio.volume = volume;
-    await audio.play();
-    return;
-  }
   ctx ??= new AudioContext();
   await ctx.resume();
-  scheduleSound(ctx, sound, volume);
+  const next = sound === 'file' && file ? await scheduleFile(ctx, file.url, volume) : scheduleSound(ctx, sound, volume);
+  playing?.disconnect(); // a new sound replaces the one still playing
+  playing = next;
 }

@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "AI Chime",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Plays a sound, or presses the site's own read-aloud button, when an AI chat finishes its answer.",
-  "permissions": ["storage", "offscreen"],
+  "permissions": ["storage", "offscreen", "scripting"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://grok.com/*",
+    "https://chat.deepseek.com/*"
+  ],
   "minimum_chrome_version": "123",
   "browser_specific_settings": {
     "gecko": {
