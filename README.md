@@ -58,14 +58,16 @@ The settings are in English and Russian and follow the browser's language.
 
 | Site | Rings at the end of an answer | Reads aloud |
 | --- | --- | --- |
-| ChatGPT | ✅ live site, signed out | 🧪 |
-| Gemini | ✅ live site, signed out | 🧪 |
+| ChatGPT | ✅ signed out; 🧪 signed in | 🧪 |
+| Gemini | ✅ signed in and out | ✅ with its tab in front |
+| DeepSeek | ✅ signed in | ✅ |
 | Claude | 🧪 | 🧪 |
 | Grok | 🧪 | 🧪 |
-| DeepSeek | 🧪 | 🧪 |
 
-✅ checked with the extension on the real site, in a hidden tab, on 2026-12-30.
-🧪 checked on an imitated page that carries the signs read in the real site's own code; signed-in pages were not tried. If yours does not ring, please [open an issue](https://github.com/makarasty/ai-chime/issues).
+✅ the extension did it on the real site on 2026-12-30.
+🧪 checked only on an imitated page.
+
+Gemini draws the buttons under an answer only once you look at the tab, so in the background it rings instead of reading. If your site does not ring, please [open an issue](https://github.com/makarasty/ai-chime/issues).
 
 <details>
 <summary>When it stays silent, and when it rings by mistake</summary>
