@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "AI Chime",
+  "version": "1.0.0",
+  "description": "Plays a sound, or presses the site's own read-aloud button, when an AI chat finishes its answer.",
+  "permissions": ["storage", "offscreen"],
+  "minimum_chrome_version": "123",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ai-chime@makarasty",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["settings.js", "sounds.js", "background.js"]
+  },
+  "action": { "default_title": "AI Chime", "default_popup": "popup.html" },
+  "options_ui": { "page": "popup.html", "open_in_tab": true },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://grok.com/*",
+        "https://chat.deepseek.com/*"
+      ],
+      "js": ["settings.js", "sites.js", "content.js"]
+    }
+  ]
+}
