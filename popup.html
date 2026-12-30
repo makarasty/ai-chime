@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="ru">
+<html>
 <meta charset="utf-8">
 <title>AI Chime</title>
 <link rel="stylesheet" href="popup.css">
 <main>
   <form>
-    <h1>Когда ИИ дописал ответ</h1>
-    <label class="switch"><span>Сыграть звук</span><input type="checkbox" role="switch" name="ring"></label>
-    <label class="switch"><span>Прочитать ответ вслух<small>Кнопкой на сайте, а без неё будет звук</small></span><input type="checkbox" role="switch" name="speak"></label>
-    <label class="switch"><span>Даже когда этот чат открыт передо мной</span><input type="checkbox" role="switch" name="always"></label>
+    <h1 data-text="title"></h1>
+    <label class="switch"><span data-text="ring"></span><input type="checkbox" role="switch" name="ring"></label>
+    <label class="switch"><span><span data-text="speak"></span><small data-text="speakHint"></small></span><input type="checkbox" role="switch" name="speak"></label>
+    <label class="switch"><span data-text="always"></span><input type="checkbox" role="switch" name="always"></label>
     <fieldset>
-      <legend>Звук</legend>
+      <legend data-text="sound"></legend>
       <div id="sounds"></div>
     </fieldset>
     <label class="pick"><input type="file" id="file" accept="audio/*"><span id="pick-text"></span></label>
     <p id="error" role="alert"></p>
-    <label class="volume">Громкость <input type="range" name="volume" min="0.05" max="1" step="0.05"></label>
+    <label class="volume"><span data-text="volume"></span> <input type="range" name="volume" min="0.05" max="1" step="0.05"></label>
   </form>
 </main>
 <script src="settings.js"></script>

@@ -1,0 +1,4 @@
+# Left out of the zip that GitHub and `git archive` make: the extension does not need them.
+/docs export-ignore
+/test export-ignore
+/.gitattributes export-ignore

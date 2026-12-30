@@ -5,6 +5,10 @@ const error = document.getElementById('error');
 const WAVE_SECONDS = 2;
 const WAVE_RATE = 8000;
 const BAR = 3; // px from one bar to the next
+const text = chrome.i18n.getMessage;
+
+document.documentElement.lang = chrome.i18n.getUILanguage().startsWith('ru') ? 'ru' : 'en';
+for (const node of document.querySelectorAll('[data-text]')) node.textContent = text(node.dataset.text);
 
 let settings;
 
@@ -19,7 +23,7 @@ function addSound(value, name) {
 function show() {
   form.querySelector('[value="file"]')?.parentElement.remove();
   if (settings.file) addSound('file', settings.file.name);
-  document.getElementById('pick-text').textContent = settings.file ? 'Выбрать другой файл' : 'Добавить свой звук';
+  document.getElementById('pick-text').textContent = text(settings.file ? 'changeFile' : 'addFile');
   for (const name of ['ring', 'speak', 'always']) form.elements[name].checked = settings[name];
   form.elements.sound.value = settings.sound;
   form.elements.volume.value = settings.volume;
@@ -119,7 +123,7 @@ fileInput.addEventListener('change', async () => {
   try {
     await save({ file: { name: file.name, url: await makeClip(file) }, sound: 'file' });
   } catch {
-    error.textContent = 'Этот файл не открылся как звук. Подойдут mp3, wav, ogg, m4a.';
+    error.textContent = text('badFile');
     return;
   } finally {
     fileInput.value = ''; // so that the same file can be chosen again
@@ -132,7 +136,7 @@ fileInput.addEventListener('change', async () => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintAll);
 
 (async () => {
-  for (const [value, { name }] of Object.entries(SOUNDS)) addSound(value, name);
+  for (const sound of Object.keys(SOUNDS)) addSound(sound, text(sound));
   settings = await getSettings();
   show();
   for (const sound of [...Object.keys(SOUNDS), ...(settings.file ? ['file'] : [])]) measure(sound);
